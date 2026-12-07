@@ -1,0 +1,14 @@
+# dependencies (only the validator needs one)
+node_modules/
+
+# local scratch / probe output
+.tmp/
+*.log
+
+# OS cruft
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 复刻项目本身不该进这个仓库：那是预设在用户目录里生成的产物
+# （craft.json / capture / app / checks / investigation / inbox）。

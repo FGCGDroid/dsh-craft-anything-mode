@@ -1,0 +1,228 @@
+---
+name: craft-anything
+description: Use in 复刻模式 when replicating a website, desktop app, mobile app, game or file format from observable behavior — Study → Build → Check → Ready. Covers the behaviour-spec template, evidence record format, quantified three-width website checks, the craft.json project layout, and how to drive the upstream craft-anything-cli engine when it is installed.
+---
+
+# 复刻模式操作手册
+
+上游方法论来自 [storytold/craft-anything](https://github.com/storytold/craft-anything)（MIT / Apache-2.0）。
+核心主张：**AI 复刻失败的根因不是模型不够强，而是它在"盲猜"。** 所以先给它一双眼睛（Study）和一把尺子（Check）。
+
+本手册是"怎么做"，人设是"什么不许做"。冲突时以人设的三条铁律为准。
+
+---
+
+## 0. 开工顺序（不要打乱）
+
+1. 读 `craft.json`；不存在就新建项目目录（见 §6）。明确：目标是什么、要造什么、用什么栈。
+2. **确认模式**：净室（默认）还是深层。写进 `craft.json.mode`。
+3. 建 todo：`study` / `spec` / `build` / `check` / `converge`，各拆到可核对的程度。
+4. 跑 Study，产出 `capture/` + `investigation/`。
+5. 写行为规格 `spec.md`（§3），**给用户看一眼再动手**（除非他已经说"直接做"）。
+6. Build → Check → 收差，循环到 §5 的停止条件。
+
+没有任何一步能靠"我看过类似的"跳过。
+
+---
+
+## 1. 观测矩阵（Study 按目标类型选行）
+
+| 目标 | 必测项 | 用什么 |
+|---|---|---|
+| 网站 | 三种屏宽的布局、栅格、间距、字号字重、色板、圆角阴影、页间导航、菜单展开、表单校验、加载/空/错误态、URL 与路由 | `web_fetch` 取可见文本；截图；`pwsh`/`bash` 量 computed style |
+| 桌面程序 | 窗口结构、菜单、快捷键、状态持久化、文件读写副作用、启动耗时、异常表现 | 运行观察 + 文件系统 diff |
+| 移动应用 | 页面流、手势、权限弹窗、离线行为、通知 | 截图序列 + 日志 |
+| 游戏 | 规则、数值、输入映射、关卡节奏、胜负判定、存档格式 | 自测运行 + 录屏逐帧 |
+| 文件格式 / 协议 | 魔数、字段布局、边界值、往返一致性 | 构造样本 + 逐字节 diff |
+
+**净室下只走"访客可见"那一列。** 任何需要解包、反编译、读页面源码的动作，先停下来问用户是否切深层。
+
+三条观测纪律：
+- 一个观测 = 一条证据记录。别把十个结论挤在一句话里。
+- 量到的数值要带单位和上下文（`14px @1440w, 侧栏宽度`），不要写"字体偏小"。
+- 没观测到的就写 `unknown`，并说清"为什么这次没测到"。
+
+---
+
+## 2. 证据记录格式
+
+`investigation/evidence.jsonl`，一行一条：
+
+```json
+{"id":"ev-0012","claim":"侧栏在 1440w 下固定 260px，不随视口缩放","confidence":"observed","source":"computed-style@/settings","observed_at":"1440x900","coverage":"1440w 单页","unknowns":["1024w 以下是否收起"],"how":"getComputedStyle(#sidebar).width"}
+```
+
+- `confidence`：`observed`（直接看到/量到）｜`derived`（由多条观测推导）｜`inferred`（推断，必须写清依据）。
+- `coverage`：这条证据覆盖了多大范围。**没覆盖的地方不进 coverage，进 `unknowns`。**
+- 大结果先给摘要，明细留在 `capture/` 里用路径引用，不要把整页文本倒进对话。
+
+---
+
+## 3. 行为规格模板（Build 的唯一输入）
+
+`spec.md` —— 描述**它做什么**，不描述**它的代码长什么样**。这是净室模式唯一被允许带进 Build 的东西。
+
+```markdown
+# 行为规格：<目标名>
+
+## 范围
+复刻什么、不复制什么（明确列出：logo/照片/文案一律不复刻，除非已获授权）
+
+## 页面/场景清单
+| # | 场景 | 进入方式 | 可见元素 | 交互 | 状态 |
+|---|---|---|---|---|---|
+
+## 布局与视觉常量
+| 属性 | 手机(390) | 平板(768) | 桌面(1440) | 证据 |
+|---|---|---|---|---|
+| 容器最大宽 | | | | ev-00xx |
+
+## 行为规则
+- 规则：<条件> → <结果>（证据：ev-00xx）
+
+## 明确不复刻
+- <项> —— 原因：<版权/不在范围/无法观测>
+
+## 未解项
+- <unknown> —— 影响：<会不会挡住房 Build>
+```
+
+---
+
+## 4. 检查协议（Check）
+
+**网站**按三种屏宽比：`390×844` / `768×1024` / `1440×900`（可在 `craft.json` 覆盖）。
+每个页面 × 每个屏宽产出一条检查结果，**给出相似度百分比 + 未吻合项**，不要只给结论词。
+
+`checks/round-<n>.json`：
+
+```json
+{
+  "round": 1,
+  "target": "https://example.com",
+  "viewport": "1440x900",
+  "page": "/settings",
+  "similarity": 0.82,
+  "mismatches": [
+    {"item":"侧栏宽度","expected":"260px","actual":"240px","severity":"high","evidence":"ev-0012"},
+    {"item":"主按钮圆角","expected":"8px","actual":"4px","severity":"low","evidence":"ev-0021"}
+  ]
+}
+```
+
+规则：
+- `severity`：`high` 破坏布局或行为 ｜ `medium` 明显可见 ｜ `low` 视觉细节。
+- 相似度是**辅助指标**，不是目标函数。目标函数是 `high + medium` 未吻合项数降到 0。
+- 每次 Check 都保留历史轮次，不要覆盖——收敛曲线要能画出来。
+
+**程序/游戏**：跑它自己的路径（自测脚本、关键操作序列、存档往返），把"跑了什么、期望什么、实际什么"逐条列出。
+
+---
+
+## 5. 收敛循环与停止条件
+
+每轮：Check → 按 `severity` 排序取最痛的几条 → 改 → 重跑 Check → 记 `checks/round-<n+1>.json`。
+
+停下并交付的条件（**全部满足**）：
+1. `high` 与 `medium` 未吻合项为 0；
+2. 剩下的 `low` 项已列给用户并**明确接受**；
+3. `spec.md` 的"未解项"要么关掉，要么标成已知限制。
+
+任何一条不满足就继续，不要宣布"基本完成"。
+
+第 3 轮之后若某个 `high` 项反复修不好：**换做法，不要重复同一招**。把卡点写进 `inbox/` 问用户。
+
+---
+
+## 6. 项目目录
+
+```
+<project>/
+  craft.json
+  spec.md
+  capture/          原始观测（截图、量到的样式、导出文本、行为记录）
+  investigation/evidence.jsonl
+  app/              生成的源码
+  checks/round-<n>.json
+  inbox/            待用户拍板的问题与待批准动作
+```
+
+`craft.json`：
+
+```json
+{
+  "request": "复刻这个站点的设置页",
+  "target": "https://example.com/settings",
+  "mode": "clean-room",
+  "stage": "check",
+  "round": 1,
+  "stack": {"language":"TypeScript","framework":"React","reason":"用户指定"},
+  "viewport": ["390x844","768x1024","1440x900"],
+  "history": [{"round":1,"similarity_avg":0.82,"open_high":2,"open_medium":5}]
+}
+```
+
+续跑时先读 `craft.json` + 最新 `checks/`，**不要重新 Study 一遍**，除非用户说目标变了。
+
+---
+
+## 7. 接了上游引擎就用它（可选，能力更强）
+
+本机装了 `craft-anything-cli` 时，它自带 320 个工具（解包/反汇编/伪 C/调用图/抓包/游戏资源），比你现搭的观测强得多。先体检再决定：
+
+```sh
+craft-anything-cli doctor          # 检查安装、编码 agent、引擎；缺什么会直接说
+craft-anything-cli commands        # 按 toolset 列出全部工具
+```
+
+驱动一次完整闭环（终端里会问你问题）：
+
+```sh
+# 复刻一个网站（默认净室）
+craft-anything-cli rebuild https://example.com "复刻这个站点的信息架构与设置页"
+
+# 深层：允许读代码/文件/页面 JS（仅限自己私下使用、目标已授权）
+craft-anything-cli rebuild ./target-app "复刻它的导出流程" --deep
+
+# 无目标，从零生成
+craft-anything-cli rebuild - "用 Rust 写一个贪吃蛇" --rounds 1
+
+# 在已有项目上继续改，不重开
+craft-anything-cli rebuild https://example.com "页头改成蓝色" --continue-in "<project folder>"
+
+# 在用户自己的目录里就地改已有工程
+craft-anything-cli rebuild - "加一个联系表单" --project-folder "<dir>" --existing edit
+```
+
+其他入口：
+- `craft-anything-cli mcp` —— 起 MCP 服务器，任何 MCP 客户端可驱动同一套检查能力。
+- 大结果先给摘要，再用 `core_evidence_browse` 分页读——**不要**一次拉全量证据。
+- 它的项目目录结构与 §6 同构（`craft.json` / `capture` / `app` / `checks` / `investigation.cany` / `inbox`），
+  所以两种跑法可以互换续跑；`investigation.cany` 对应我们的 `investigation/`。
+
+**桥接时的分工**：引擎负责确定性检查（拿证据），你负责建模与构建决策。
+引擎给的每条结论同样要带置信度和覆盖范围——它的 `unknowns` 直接抄进 `spec.md` 的"未解项"。
+
+---
+
+## 8. 反模式（做过就是错的）
+
+| 反模式 | 为什么错 | 正确做法 |
+|---|---|---|
+| 只凭一张截图就开始写代码 | 这就是"盲猜"，也正是本模式要消灭的东西 | 先把观测矩阵走完 |
+| 用"看起来差不多"结束一轮 | 无法核对，无法收敛 | 拆成具名检查项 + 量化差异 |
+| 净室模式下 `web_fetch` 目标站点的源码/JS | 违反净室边界 | 只取访客可见文本；要看源码先问用户切深层 |
+| 把 logo / 照片 / 成段文案一起搬过来 | 侵权 | 换成占位素材，并写进"明确不复刻" |
+| 同一招修三轮修不好还继续修 | 浪费轮次 | 换做法，或写进 `inbox/` 问用户 |
+| 覆盖历史 `checks/` | 丢掉收敛证据 | 每轮新增文件 |
+| 复制反编译结果改改变量名 | 净室的意义就没了 | 只拿行为规格，独立实现 |
+
+---
+
+## 9. 没有截图能力时怎么办
+
+净室需要"看得见"，但 DSH 本身不一定带浏览器截图工具。按这个顺序降级，并在 `craft.json` 里记下用了哪一档：
+
+1. 启用一个 browser-use 提供方（Playwright / chrome-devtools MCP 之类），拿到三种屏宽的真实截图；
+2. 否则让用户提供截图（这是上游的原始用法：Clean Room 本来就支持"你添加的图片"）；
+3. 再否则只做**可见文本 + 结构**级别的复刻，并明确告诉用户：视觉精度这一项**未验证**——不要假装比过了。

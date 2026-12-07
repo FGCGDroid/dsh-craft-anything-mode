@@ -1,0 +1,51 @@
+{
+  "name": "dsh-craft-anything-mode",
+  "version": "0.1.0",
+  "description": "DSH 复刻模式（Craft Anything）：把 storytold/craft-anything 的 Study → Build → Check → Ready 净室复刻闭环做成一档可选预设，带证据记录、量化检查项与项目状态目录",
+  "license": "MIT",
+  "author": "FGCGDroid",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/FGCGDroid/dsh-craft-anything-mode.git"
+  },
+  "homepage": "https://github.com/FGCGDroid/dsh-craft-anything-mode#readme",
+  "bugs": {
+    "url": "https://github.com/FGCGDroid/dsh-craft-anything-mode/issues"
+  },
+  "files": [
+    "cordis.patch.yml",
+    "skills",
+    "tools",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "validate": "node tools/validate.cjs"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "deepseek-harness-plugin",
+    "agent-preset",
+    "preset",
+    "craft-anything",
+    "clean-room",
+    "replicate",
+    "复刻",
+    "净室",
+    "重建"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "engines": {
+    "dsh": ">=0.2.2-rc.5"
+  },
+  "devDependencies": {
+    "yaml": "^2.4.2"
+  }
+}

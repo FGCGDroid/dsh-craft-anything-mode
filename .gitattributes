@@ -1,0 +1,8 @@
+# 预设在 Linux/macOS/Windows 三地都要能让 Loader 读同一个 patch；
+# 强制 LF，避免 Windows 上 autocrlf=true 的协作者把 YAML 改成 CRLF。
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.gif binary
+*.zip binary

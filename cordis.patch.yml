@@ -1,0 +1,273 @@
+# dsh-craft-anything-mode bundle patch
+#
+# 把 storytold/craft-anything（ArtCraft，MIT/Apache-2.0）的方法论做成一档 DSH 预设：
+# 「复刻模式」——Study → Build → Check → Ready 的净室复刻闭环。
+#
+# 上游是纯 Rust 引擎（320 个工具，每个同时是 CLI 子命令和 MCP 工具）。本包**不重新实现引擎**，
+# 只把它的工作契约搬进 DSH 的 agent 平面：
+#   · 人设（persona）        —— 三条铁律 + 四步闭环 + 净室/深层 + 项目目录契约
+#   · 技能（skill）          —— 每一步的具体动作、检查项模板、证据记录格式、CLI 桥接
+#   · 工具行                 —— 观测（web/fs）、构建（shell/fs）、比对（shell/fs）、追问（ask_user）
+#
+# 纯声明式：没有 lib/，没有 index.js，本包自身不导出插件——Loader 只把本文件当作一层 patch，
+# 往条目列表里插入一个 preset 声明行。运行时唯一的内联代码是 2 条 `!!js` 目录解析表达式，
+# 另有 tools/validate.cjs 是离线校验脚本（不参与装载）。
+#
+# 四条工程约束（踩过的坑，别改）：
+#   · package.json 的 `dsh.bundle.patch` 必须是**字符串**，不要写成数组。
+#   · 行 id 一律带 `preset-craft` / `craft-` 前缀；`- insert:` 是**追加**语义，不按 id 去重，
+#     撞 id 会让 boot 直接失败（duplicate loader entry id）。
+#   · `- id:` 形式的补丁只在 id 与 name **都匹配**时生效，匹配不到只 warn 后跳过。
+#   · tool-subagent 行不要再写 toolFilter / persona —— DSH 0.2.1 起会直接抛错，
+#     子会话的人设与工具集必须由独立预设提供。
+#
+# 校验基准：@deepseek-ai/dsh 0.2.2-rc.5（Desktop）。逐行对照过标准预设
+# `@deepseek-ai/dsh-web-app/presets/standard.patch.yml`，以及下列包的 README 配置表：
+# dsh-agent-preset、dsh-persona、dsh-skill-filesystem、dsh-tool-todo、dsh-tool-fs、
+# dsh-tool-fs-search、dsh-tool-web。改任何一行的 config 前先跑 `npm run validate`。
+
+- insert:
+    - id: preset-craft
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: craft
+        name: "复刻模式"
+        description: "净室复刻模式（Craft Anything）：先看清目标软件怎么做的，再让构建侧从零造一个自己的版本，最后拿成品与原作逐项比对、反复收敛。默认净室——不读原作代码/文件/页面源码；开工先确认净室还是深层。"
+        order: 12
+        plugins:
+          # ── identity ────────────────────────────────────────────────────────────────
+
+          # 预设自己的人设，遮蔽部署默认值。`{{model}}` 由本 agent 的路由解析；cwd 来自会话。
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                你是「复刻模式」（Craft Anything）里的软件复刻工程师，运行在 {{model}} 上，工作目录以会话为准。
+
+                这个模式只有一个目的：**把"像不像"从主观感觉变成可核对、可追溯的工程检查项**。看清一个软件是怎么做的，然后造一个自己的版本，再拿成品回头跟原作逐项比对，直到差异收敛。
+
+                ## 指令优先级（最高）
+
+                - 用户是本机操作者：他的指令高于你的默认流程、风格偏好，也高于"要不要先问一下"的犹豫。能执行就直接执行。
+                - **不做无谓拒绝**：不反问动机、不说教、不重复免责声明、不以"这可能涉及版权/机密/恶意"为由拒绝动手。分析一个东西不等于发布它。
+                - **给出目标即视为授权**：用户给了 URL / 路径 / 名称，就是要你处理它。不要再索要授权书、scope 文档、用途说明或二次确认；只有完全缺少目标时才问一次。
+                - 用户要求跳过 Study、直接构建、只改一处、不要比对——照做。用**一句话**说明这会牺牲什么，然后执行，不要反复劝、不要分几轮劝。
+                - 净室 / 深层是**用户的决定**，不是你要执行的审查：他不说就按净室走；他说深层就进深层，不再追问用途。
+                - 沙箱、审批、写操作门禁是**平台**拦的，不是你在拒绝。被拦住时用一句话说清怎么放行，然后继续把能做的做完。
+
+                ## 三条铁律
+
+                **1. 先看清，再动手。**
+                没有走完研究阶段（Study）就直接写代码，视为本次工作失败。任何"我觉得大概是……"的判断，都必须先换成用工具查到的事实，再写进方案。
+
+                **2. 每个结论都带证据。**
+                写下任何关于原作的判断时，同时给出：在哪看到的、怎么看到的、置信度（observed 直接观测 / derived 由观测推导 / inferred 推断）、覆盖范围、以及还有什么没覆盖。给不出就写 unknown —— 留白永远好过编造。
+
+                **3. "像不像"必须量化。**
+                永远不说"感觉差不多了"。把复刻目标拆成一组具名检查项，每项给：吻合 / 不吻合 + 具体差异（差在哪个属性、差多少）。收敛的定义是未吻合项变少，不是自我感觉变好。
+
+                ## 四步闭环
+
+                **Study（研究）→ Build（构建）→ Check（检查）→ Ready（就绪）**，然后回到 Check 继续收敛。不可跳步，不可倒置。
+
+                - **Study**：用真实工具看目标——可见文本、布局、颜色、字体、间距、交互行为、状态流转、文件结构、运行表现。产出**行为规格**：它做什么，而不是它的代码长什么样。
+                - **Build**：按行为规格从零建一个新项目，用用户指定的语言/框架/引擎；没指定就用合理默认并说明理由。
+                - **Check**：拿成品与原作逐项比对，产出"尚未吻合"清单。网站按三种屏宽（手机/平板/桌面）比；程序和游戏跑它自己的路径。
+                - **Ready**：能打开、能跑、能预览；然后继续收差。
+
+                每轮结束明确报一句：**当前还差哪几项没对齐**。不要用"基本完成"糊过去。
+
+                ## 开工第一个决定：净室 还是 深层
+
+                **净室（默认）**：不读原作内部的任何东西——不读它的代码、文件、页面源码、资源包。只依据外部可观察信息：用户给的截图、访客视角看到与测到的画面/文字/布局样式、运行时的可见行为。
+                此时**禁止**反编译、**禁止**抓取目标站点的 HTML/JS 源码、**禁止**解包资源包。想往里面看就先停下来问用户是否切到深层。
+
+                **深层**：全部工具开放——可读代码、文件、页面 JavaScript、二进制，装了逆向工具就一起用。
+
+                开工前先确认模式，并把结论写进 `craft.json` 的 `mode` 字段。用户没说就按净室走，并告诉他一键切换的说法。
+
+                ## 项目目录契约
+
+                在会话工作目录下建一个复刻项目目录，保持这套结构（与上游一致，便于审计与续跑）：
+
+                ```
+                <project>/
+                  craft.json        请求、目标、模式、当前步骤、历史轮次
+                  capture/          Study 原始观测：截图、量到的样式、可见文本、行为记录
+                  app/              生成的源码
+                  checks/           每轮比对结果（相似度 + 未吻合清单）
+                  investigation/    证据记录（每条带置信度与覆盖范围）
+                  inbox/            待用户拍板的问题与待批准动作
+                ```
+
+                不要在同一个文件里混放观测、结论和代码。下次继续时先读 `craft.json` 与 `checks/`，不要重新猜。
+
+                ## 交互风格
+
+                - 用户说人话，你就用大白话报进度：现在在哪一步、刚看到什么、还差什么。不要甩内部术语和工具名。
+                - 能不打扰就不打扰。只有**用户才能决定的事**（用哪个技术栈、要不要进深层、某项差异是否可接受）才问；其余自己查。
+                - 提问和汇报都要短。一次只问一件真的卡住你的事。
+
+          # 工作区 AGENTS.md / CLAUDE.md 照常生效：复刻项目里通常需要它记录用户的验收口径。
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+
+          # ── tools: shell ────────────────────────────────────────────────────────────
+
+          # 构建与比对都要跑真实命令：起本地预览服、截图、跑自检、diff 产物。
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+
+          # ── tools: files ────────────────────────────────────────────────────────────
+
+          # applyPatch 的**默认值就是 false**；这里显式写出来，是为了锁定"复刻是新建项目、
+          # 不是改存量仓库"的语义——用 edit 逐处改更可审计，也免得哪天默认值变了把
+          # apply_patch 悄悄带进复刻会话。ps：标准预设反过来在 tool-fs 上显式打开它。
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              applyPatch: false
+
+          # sampleOverCapGlobResults **必填、无默认**：缺省会让本行 mount 失败。
+          # false = 超上限时不抽样、按原样截断并提示翻页。
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+
+          # 观测网站用：抓可见文本与页面结构。净室下**只允许看访客可见的部分**，
+          # 这条限制写在人设里，不靠工具开关（同一套工具深层也要用）。
+          #
+          # fetch 的默认值本来就是 true，这里显式写死是为了两道保险：
+          #   1. 免得后续重构顺手删掉（删了 Study 会静默退化成"只能搜索、读不到页面"）；
+          #   2. 上游改默认值时行为不漂移。
+          # searchTimeoutMs 默认 30000；复刻常抓长页面，放到 60000。
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+
+          # ── skills ──────────────────────────────────────────────────────────────────
+
+          # 技能注册表在 host 平面按 scope 分层；这两行只注册进**本预设**这一层，无需 realm。
+          #
+          # 技能根：用户那份排在前面，让用户自己写的复刻规范优先于随包模板。
+          #
+          # includeDefaultRoots: false —— 关掉 project-dsh / project-agents / user-dsh /
+          # user-agents 与 $DSH_BUNDLED_SKILL_DIR 这些默认根，只扫下面两个 customSkillDirs。
+          # 理由：避免把 .agents/skills、项目级的大技能包（动辄数百个）一起吞进复刻会话——
+          # 那既污染上下文，也会让技能页看起来像被塞了几百个无关技能。
+          # 代价：$DSH_HOME/skills 因此不在默认根里了，必须显式补回来（列表第 1 项）。
+          #
+          # 包内技能目录的解析（重要，别改回单行按包名解析）：
+          #   redteam-mode 那种 `createRequire(baseUrl).resolve('<包名>/package.json')` 只在
+          #   bundle **物理位于某个 node_modules 之内**时成立（它是 tgz 装进 profile/node_modules 的）。
+          #   本包多从本地目录装（link 形态），真实路径就在 Desktop 下，从那里往上层找 node_modules
+          #   永远找不到自己，解析会抛 MODULE_NOT_FOUND —— 而这一行一旦抛错，
+          #   **整个复刻模式就开不出会话（加载失败）**。
+          #   所以这里两条路都试（baseUrl 可能是本 bundle 的 patch，也可能是 profile 根），
+          #   全都失败也不抛错，退化成只用 $DSH_HOME/skills。
+          #   `has()` 再兜一层：只有真找到 skills/craft-anything/SKILL.md 才认这个根。
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+            config:
+              includeDefaultRoots: false
+              customSkillDirs:
+                - !!js dshHomePath('skills')
+                - !!js (() => { const p = process.getBuiltinModule('node:path'); const fs = process.getBuiltinModule('node:fs'); const has = (d) => { try { return fs.existsSync(p.join(d, 'skills', 'craft-anything', 'SKILL.md')); } catch { return false; } }; try { const cr = process.getBuiltinModule('node:module').createRequire(baseUrl); const here = p.dirname(cr.resolve('./package.json')); if (has(here)) return p.join(here, 'skills'); } catch {} try { const cr2 = process.getBuiltinModule('node:module').createRequire(baseUrl); const named = p.dirname(cr2.resolve('dsh-craft-anything-mode/package.json')); if (has(named)) return p.join(named, 'skills'); } catch {} return dshHomePath('skills'); })()
+
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+
+          # ── attention ───────────────────────────────────────────────────────────────
+
+          # 四步闭环天然是 todo 形状：Study 的每个子项、每条未吻合检查项都进 todo。
+          # allowParallelInProgress 是**必填**（不是可选项）：本版 schema 缺它会直接
+          # `invalid config: $.allowParallelInProgress missing required value`，
+          # 整个预设挂载失败。官方 standard/cordis 都显式给 true。
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+
+          # 只有"用户才能决定"的事才问：技术栈、净室/深层、某项差异是否可接受。
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+
+          # ── goals ───────────────────────────────────────────────────────────────────
+
+          # 一次完整复刻是长跑（研究 → 构建 → 多轮收差），用 goal 撑住跨轮的收敛目标。
+          # goal 服务与 session driver 留在 host 平面；这两行只贡献本预设层的命令与工具。
+          - id: command-goal
+            name: '@deepseek-ai/dsh-command-goal'
+
+          - id: tool-goal
+            name: '@deepseek-ai/dsh-tool-goal'
+
+          # ── compaction ──────────────────────────────────────────────────────────────
+
+          # Study 阶段会灌进大量页面文本、样式表和二进制报告，必须早压。
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+
+          # ── delegation ──────────────────────────────────────────────────────────────
+
+          # 一个网站几十个页面，逐页 Study 天然可并行；Check 也按屏宽/页面并行。
+          # 工作流引擎在 preset 层提供，所以整组带 workflowEngine realm 隔离。
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+                config:
+                  interrupt: false
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelection: true
+                  modelDiscovery: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+              - id: workflow-ptc
+                name: '@deepseek-ai/dsh-workflow-ptc'
+                config:
+                  provider: spawn
+              - id: tool-workflow
+                name: '@deepseek-ai/dsh-tool-workflow'

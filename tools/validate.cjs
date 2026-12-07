@@ -1,0 +1,395 @@
+const fs = require('node:fs');
+const path = require('node:path');
+
+// ---------------------------------------------------------------------------
+// Offline validator for this bundle. It never mounts anything: it parses the
+// patch, re-checks every rule the DSH Loader and the mounted packages enforce,
+// and evaluates the two `!!js` directory expressions under the same shapes the
+// Loader can supply.
+//
+// Usage:
+//   npm install && npm run validate
+//   node tools/validate.cjs [yaml-module] [bundle-root] [profile-dir]
+//
+// `yaml-module` is any resolvable YAML implementation (a package name or an
+// absolute path). When omitted, this script resolves `yaml` or `js-yaml` from
+// node_modules. On a machine without npm access, point it at the YAML package
+// that ships with the Desktop install and run it under that runtime's node:
+//   $env:ELECTRON_RUN_AS_NODE = 1
+//   & $env:DSH_NODE_EXECUTABLE tools/validate.cjs `
+//       "$env:DSH_INSTALL_DIR\..\..\yaml" .
+// ---------------------------------------------------------------------------
+
+const argv = process.argv.slice(2);
+const yamlSpec = argv[0] && !argv[0].startsWith('-') ? argv[0] : process.env.DSH_VALIDATE_YAML;
+const root = path.resolve(argv[1] || process.env.CRAFT_BUNDLE_ROOT || path.join(__dirname, '..'));
+const profileDir = argv[2] || process.env.DSH_PROFILE_DIR;
+
+// ── YAML backend ────────────────────────────────────────────────────────────
+
+function makeYamlV2(mod) {
+  // `yaml` resolves an explicitly tagged scalar through this hook.
+  const jsTag = {
+    tag: 'tag:yaml.org,2002:js',
+    resolve: (value) => ({ __js: String(value) }),
+  };
+  return { label: 'yaml', parse: (text) => mod.parse(text, { customTags: [jsTag] }) };
+}
+
+function makeJsYaml(mod) {
+  const JsTag = new mod.Type('tag:yaml.org,2002:js', {
+    kind: 'scalar',
+    construct: (s) => ({ __js: s }),
+  });
+  const schema = mod.DEFAULT_SCHEMA.extend([JsTag]);
+  return { label: 'js-yaml', parse: (text) => mod.load(text, { schema }) };
+}
+
+function loadYaml() {
+  const specs = [];
+  if (yamlSpec) specs.push(yamlSpec);
+  specs.push('yaml', 'js-yaml');
+  for (const spec of specs) {
+    let mod;
+    try {
+      mod = require(spec);
+    } catch {
+      continue;
+    }
+    if (!mod) continue;
+    if (typeof mod.parse === 'function' && typeof mod.parseDocument === 'function') return makeYamlV2(mod);
+    if (typeof mod.load === 'function' && mod.DEFAULT_SCHEMA) return makeJsYaml(mod);
+  }
+  return null;
+}
+
+const yaml = loadYaml();
+if (!yaml) {
+  console.error(
+    'No YAML parser found. Run `npm install` (needs the `yaml` devDependency), or pass one:\n' +
+      '  node tools/validate.cjs <yaml-module-path> [bundle-root] [profile-dir]',
+  );
+  process.exit(2);
+}
+
+// ── harness ─────────────────────────────────────────────────────────────────
+
+const fail = [];
+const warn = [];
+const ok = (m) => console.log('  OK   ' + m);
+const may = (m) => {
+  warn.push(m);
+  console.log('  WARN ' + m);
+};
+const bad = (m) => {
+  fail.push(m);
+  console.log('  FAIL ' + m);
+};
+
+function readText(rel) {
+  return fs.readFileSync(path.join(root, rel), 'utf8');
+}
+function exists(rel) {
+  return fs.existsSync(path.join(root, rel));
+}
+
+console.log(`== bundle: ${root} (yaml backend: ${yaml.label}) ==`);
+
+// ── patch document ──────────────────────────────────────────────────────────
+
+console.log('== patch doc ==');
+const patchPath = path.join(root, 'cordis.patch.yml');
+if (!exists('cordis.patch.yml')) {
+  bad('cordis.patch.yml missing');
+  finish();
+}
+
+let doc;
+try {
+  doc = yaml.parse(fs.readFileSync(patchPath, 'utf8'));
+} catch (e) {
+  bad(`cordis.patch.yml does not parse: ${e.message.split('\n')[0]}`);
+  finish();
+}
+
+if (!Array.isArray(doc)) {
+  bad(`top level is not an array (got ${doc === null ? 'null' : typeof doc})`);
+  finish();
+}
+ok(`top level array, ${doc.length} patch entr(ies)`);
+
+const inserted = doc.flatMap((e) => (e && e.insert) || []);
+if (inserted.length !== 1) bad(`expected exactly 1 inserted row, got ${inserted.length}`);
+const row = inserted[0] || {};
+if (row.id !== 'preset-craft') bad(`row id is ${row.id}, expected preset-craft`);
+else ok('loader row id = preset-craft');
+if (row.name !== '@deepseek-ai/dsh-agent-preset') bad(`row name is ${row.name}`);
+else ok('loader row name = @deepseek-ai/dsh-agent-preset');
+
+// Every `!!js` scalar must at least be a syntactically valid expression: the
+// Loader compiles it at activation, and a syntax error aborts the whole mount.
+const jsExpressions = [];
+(function collectJs(node) {
+  if (Array.isArray(node)) return node.forEach(collectJs);
+  if (!node || typeof node !== 'object') return;
+  if (typeof node.__js === 'string') jsExpressions.push(node.__js);
+  for (const value of Object.values(node)) collectJs(value);
+})(doc);
+let jsBad = 0;
+for (const expr of jsExpressions) {
+  try {
+    new Function('baseUrl', 'dshHomePath', 'process', `return (${expr});`);
+  } catch (e) {
+    jsBad += 1;
+    bad(`!!js is not valid JavaScript: ${e.message} :: ${expr.slice(0, 80)}…`);
+  }
+}
+if (!jsBad) ok(`${jsExpressions.length} !!js expression(s) compile`);
+
+// ── preset config ───────────────────────────────────────────────────────────
+
+const cfg = row.config || {};
+console.log('== preset config ==');
+if (cfg.id !== 'craft') bad(`preset id is ${cfg.id}`);
+else ok('preset id = craft');
+for (const k of ['name', 'description']) {
+  if (!cfg[k] || typeof cfg[k] !== 'string') bad(`config.${k} missing`);
+  else ok(`config.${k} (${cfg[k].length} chars)`);
+}
+if (typeof cfg.order !== 'number') bad('config.order missing');
+else ok(`config.order = ${cfg.order}`);
+
+const taken = ['standard', 'ptc', 'minimal', 'cordis', 'redteam'];
+if (taken.includes(cfg.id)) bad(`preset id ${cfg.id} collides with an existing preset`);
+else ok(`preset id not in use: ${taken.join(', ')}`);
+
+// ── plugins ─────────────────────────────────────────────────────────────────
+
+const plugins = Array.isArray(cfg.plugins) ? cfg.plugins : [];
+if (!plugins.length) bad('config.plugins is empty or not a list');
+console.log(`== plugins (${plugins.length} top-level rows, groups included) ==`);
+
+const KNOWN = new Set([
+  '@deepseek-ai/dsh-persona',
+  '@deepseek-ai/dsh-agent-instructions',
+  '@deepseek-ai/dsh-time-context',
+  '@deepseek-ai/dsh-tool-bash',
+  '@deepseek-ai/dsh-tool-pwsh',
+  '@deepseek-ai/dsh-tool-fs',
+  '@deepseek-ai/dsh-tool-fs-search',
+  '@deepseek-ai/dsh-tool-jobs',
+  '@deepseek-ai/dsh-tool-web',
+  '@deepseek-ai/dsh-skill-filesystem',
+  '@deepseek-ai/dsh-tool-skill',
+  '@deepseek-ai/dsh-tool-todo',
+  '@deepseek-ai/dsh-tool-ask-user',
+  '@deepseek-ai/dsh-command-goal',
+  '@deepseek-ai/dsh-tool-goal',
+  '@deepseek-ai/dsh-compaction-basic',
+  '@deepseek-ai/dsh-command-compact',
+  '@deepseek-ai/dsh-compaction-tool-result-pruner',
+  '@deepseek-ai/dsh-tool-subagent-control',
+  '@deepseek-ai/dsh-tool-subagent',
+  '@deepseek-ai/dsh-workflow-ptc',
+  '@deepseek-ai/dsh-tool-workflow',
+]);
+
+const ids = new Map();
+let flat = 0;
+function walk(list, depth) {
+  for (const p of list || []) {
+    flat += 1;
+    const pad = '  '.repeat(depth + 1);
+    if (!p || !p.id) {
+      bad(`${pad}row without id: ${JSON.stringify(p && p.name)}`);
+      continue;
+    }
+    if (ids.has(p.id)) bad(`duplicate row id: ${p.id} (also at ${ids.get(p.id)})`);
+    else ids.set(p.id, depth);
+
+    if (p.name === 'cordis:group') {
+      if (!Array.isArray(p.config)) bad(`${pad}group ${p.id} config is not a list`);
+      else {
+        const realm = Object.keys(p.isolate || {});
+        console.log(`  OK   ${pad}${p.id} → cordis:group (${p.config.length} rows, isolate: ${realm.join(',') || 'none'})`);
+        walk(p.config, depth + 1);
+      }
+    } else if (p.name === 'cordis:include') {
+      console.log(`  --   ${pad}${p.id} → cordis:include`);
+    } else if (!KNOWN.has(p.name)) {
+      bad(`${pad}${p.id} → unknown package ${p.name}`);
+    } else {
+      const flags = [p.disabled !== undefined ? 'disabled-expr' : '', p.config ? 'config' : ''].filter(Boolean);
+      console.log(`  OK   ${pad}${p.id} → ${p.name}${flags.length ? ' [' + flags.join(',') + ']' : ''}`);
+    }
+
+    // tool-subagent must not carry persona/toolFilter (DSH 0.2.1+ throws).
+    if (p.name === '@deepseek-ai/dsh-tool-subagent' && p.config && ('persona' in p.config || 'toolFilter' in p.config)) {
+      bad(`${pad}${p.id}: tool-subagent carries persona/toolFilter (throws at mount)`);
+    }
+
+    // A preset plugin that provides a service must sit in an isolating group.
+    if (SERVICE_ROWS.has(p.name) && depth === 0) {
+      bad(`${pad}${p.id}: service provider ${p.name} is not inside an isolate group`);
+    }
+  }
+}
+
+const SERVICE_ROWS = new Set(['@deepseek-ai/dsh-compaction-basic', '@deepseek-ai/dsh-workflow-ptc']);
+walk(plugins, 0);
+console.log(`  --   ${flat} rows total, ${ids.size} distinct ids`);
+
+for (const p of plugins) {
+  if (p.name === 'cordis:group' && Array.isArray(p.config)) {
+    for (const child of p.config) {
+      if (SERVICE_ROWS.has(child.name)) {
+        const realm = Object.keys(p.isolate || {});
+        if (realm.length === 0) bad(`group ${p.id} hosts service ${child.name} without isolate`);
+        else ok(`group ${p.id} isolates ${realm.join(',')} for ${child.name}`);
+      }
+    }
+  }
+}
+
+// ── persona ─────────────────────────────────────────────────────────────────
+
+const persona = plugins.find((p) => p.id === 'persona');
+if (!persona) bad('no persona row');
+else if (persona.config && persona.config.text !== undefined) bad('persona uses removed `text` field');
+else if (!persona.config || typeof persona.config.prefix !== 'string') bad('persona.config.prefix missing');
+else ok(`persona prefix ${persona.config.prefix.split('\n').length} lines, {{model}} referenced: ${persona.config.prefix.includes('{{model}}')}`);
+
+// ── config keys the mounted schemas require ─────────────────────────────────
+
+// A schema-required key left out fails the whole preset mount with
+// `invalid config: $.key missing required value` (observed:
+// tool-todo.allowParallelInProgress), and the mode then shows the 加载失败
+// badge and cannot open a session.
+const REQUIRED_CONFIG = [
+  ['tool-todo', 'allowParallelInProgress', 'required with no default; omitting it fails the mount'],
+  ['tool-fs-search', 'sampleOverCapGlobResults', 'required with no default; omitting it fails the mount'],
+  ['tool-web', 'fetch', 'defaults to true — kept explicit so Study cannot silently lose page reads'],
+];
+for (const [id, key, why] of REQUIRED_CONFIG) {
+  const r = plugins.find((p) => p.id === id);
+  if (!r) bad(`row ${id} missing`);
+  else if (!r.config || r.config[key] === undefined) bad(`${id}.config.${key} missing — ${why}`);
+  else ok(`${id}.config.${key} = ${JSON.stringify(r.config[key])}`);
+}
+
+// ── skill roots ─────────────────────────────────────────────────────────────
+
+const sk = plugins.find((p) => p.id === 'skill-filesystem');
+const dirs = (sk && sk.config && sk.config.customSkillDirs) || [];
+if (!sk) bad('row skill-filesystem missing');
+if (dirs.length !== 2) bad(`skill-filesystem expects 2 customSkillDirs, got ${dirs.length}`);
+else ok('skill-filesystem: 2 dirs (user $DSH_HOME/skills first, then bundled)');
+if (sk && sk.config && sk.config.includeDefaultRoots !== false) bad('includeDefaultRoots should be false');
+else ok('includeDefaultRoots = false');
+
+const expr = dirs[1] && dirs[1].__js;
+if (!expr) bad('bundled skill dir is not a !!js expression');
+else {
+  // A throwing !!js in a preset child aborts session creation ("加载失败").
+  // It must be an IIFE with try/catch and a fallback root.
+  const guarded = /^\(\s*\(\)\s*=>/.test(expr);
+  const fallback = expr.includes("return dshHomePath('skills')");
+  const catches = (expr.match(/catch/g) || []).length;
+  if (!guarded || !fallback || catches < 2) {
+    bad(
+      `bundled skill dir is not guarded (iife=${guarded} fallback=${fallback} catches=${catches}) — ` +
+        'a throwing !!js here aborts every session opened with this preset',
+    );
+  } else {
+    ok(`bundled skill dir is guarded (iife, ${catches} catch blocks, falls back to $DSH_HOME/skills)`);
+  }
+}
+
+if (expr) {
+  console.log('== skill dir expression (runtime evaluation) ==');
+  // Evaluate the real expression under every baseUrl shape the Loader can supply.
+  const dshHomeRoot = profileDir ? path.dirname(path.dirname(profileDir)) : path.join(root, '..');
+  const dshHomePath = (rel) => (rel === undefined ? dshHomeRoot : path.join(dshHomeRoot, rel));
+  const fn = new Function('baseUrl', 'dshHomePath', 'process', `return (${expr});`);
+  const expectedBundle = path.join(root, 'skills');
+  const cases = [
+    ['baseUrl = bundle cordis.patch.yml', path.join(root, 'cordis.patch.yml'), expectedBundle],
+    ['baseUrl = file:// bundle patch', 'file:///' + path.join(root, 'cordis.patch.yml').replace(/\\/g, '/'), expectedBundle],
+    ['baseUrl = undefined (must not throw)', undefined, dshHomePath('skills')],
+  ];
+  for (const [label, base, expected] of cases) {
+    let got;
+    try {
+      got = fn(base, dshHomePath, process);
+    } catch (e) {
+      bad(`${label} threw ${e.code || e.name}: ${e.message.split('\n')[0]}`);
+      continue;
+    }
+    if (got === expected) ok(`${label} -> ${got === expectedBundle ? 'bundled skills/' : '$DSH_HOME/skills'}`);
+    else bad(`${label} -> ${got} (expected ${expected})`);
+  }
+}
+
+const skillFile = path.join(root, 'skills', 'craft-anything', 'SKILL.md');
+if (fs.existsSync(skillFile)) ok(`bundled skill loadable: ${path.relative(root, skillFile)}`);
+else bad(`bundled skill missing: ${skillFile}`);
+
+// ── bundle manifest ─────────────────────────────────────────────────────────
+
+console.log('== bundle files ==');
+let pkg;
+try {
+  pkg = JSON.parse(readText('package.json'));
+} catch (e) {
+  bad(`package.json does not parse: ${e.message.split('\n')[0]}`);
+  finish();
+}
+
+if (pkg.name !== 'dsh-craft-anything-mode') bad(`package name ${pkg.name}`);
+else ok('package name = dsh-craft-anything-mode (matches skill-dir expression)');
+
+if (!pkg.dsh || !pkg.dsh.bundle || pkg.dsh.bundle.patch !== './cordis.patch.yml') {
+  bad('dsh.bundle.patch must be the string ./cordis.patch.yml');
+} else ok('dsh.bundle.patch is a string');
+
+if (!pkg.engines || !pkg.engines.dsh) bad('engines.dsh missing — plugin_manager cannot gate the install');
+else ok(`engines.dsh = ${pkg.engines.dsh}`);
+
+const files = Array.isArray(pkg.files) ? pkg.files : [];
+for (const needed of ['cordis.patch.yml', 'skills']) {
+  if (!files.includes(needed)) bad(`package.json files[] does not ship ${needed}`);
+  else ok(`files[] ships ${needed}`);
+}
+if (!pkg.license) bad('package.json license missing');
+
+if (!exists('LICENSE')) bad('LICENSE missing although package.json declares a license');
+else ok('LICENSE present');
+if (!exists('README.md')) bad('README.md missing');
+else ok('README.md present');
+
+if (fs.existsSync(skillFile)) {
+  const md = fs.readFileSync(skillFile, 'utf8');
+  const fm = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(md);
+  if (!fm) bad('SKILL.md frontmatter missing');
+  else {
+    const meta = yaml.parse(fm[1]) || {};
+    if (meta.name !== 'craft-anything') bad(`skill name is ${meta.name}`);
+    else ok(`skill name = ${meta.name}`);
+    if (!meta.description || meta.description.length < 40) bad('skill description too short to trigger reliably');
+    else ok(`skill description ${meta.description.length} chars`);
+  }
+}
+
+finish();
+
+function finish() {
+  console.log('');
+  if (warn.length) console.log(`${warn.length} warning(s)`);
+  if (fail.length) {
+    console.log(`RESULT: ${fail.length} problem(s)`);
+    for (const f of fail) console.log('  - ' + f);
+    process.exit(1);
+  }
+  console.log('RESULT: all checks passed');
+  process.exit(0);
+}
