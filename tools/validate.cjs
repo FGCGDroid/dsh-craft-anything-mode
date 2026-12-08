@@ -355,12 +355,54 @@ if (!pkg.dsh || !pkg.dsh.bundle || pkg.dsh.bundle.patch !== './cordis.patch.yml'
 if (!pkg.engines || !pkg.engines.dsh) bad('engines.dsh missing — plugin_manager cannot gate the install');
 else ok(`engines.dsh = ${pkg.engines.dsh}`);
 
+// `process.getBuiltinModule` appears in the skill-dir expression; it is absent
+// below Node 20.16 / 22.3, and would throw at mount. Gate it in the manifest.
+const nodeRange = pkg.engines && pkg.engines.node;
+if (!nodeRange) bad('engines.node missing — the !!js expressions need process.getBuiltinModule (Node >= 20.16)');
+else if (!/^>=?\s*2[02]|^>=?\s*24/.test(nodeRange)) {
+  bad(`engines.node = ${nodeRange} looks too low for process.getBuiltinModule`);
+} else ok(`engines.node = ${nodeRange}`);
+
+const scripts = pkg.scripts || {};
+for (const s of ['validate', 'verify:pack', 'build:tgz']) {
+  if (!scripts[s]) bad(`package.json scripts.${s} missing`);
+  else ok(`scripts.${s} = ${scripts[s]}`);
+}
+
 const files = Array.isArray(pkg.files) ? pkg.files : [];
-for (const needed of ['cordis.patch.yml', 'skills']) {
+for (const needed of ['cordis.patch.yml', 'skills', 'LICENSE']) {
   if (!files.includes(needed)) bad(`package.json files[] does not ship ${needed}`);
   else ok(`files[] ships ${needed}`);
 }
 if (!pkg.license) bad('package.json license missing');
+
+// Version is published as a GitHub Release tag and baked into the tarball name;
+// a CHANGELOG that lags the manifest is what users read first.
+if (!/^\d+\.\d+\.\d+$/.test(pkg.version || '')) bad(`package version ${pkg.version} is not plain semver`);
+else ok(`version ${pkg.version}`);
+if (!exists('CHANGELOG.md')) bad('CHANGELOG.md missing');
+else {
+  const cl = readText('CHANGELOG.md');
+  const latest = /^##\s+(\d+\.\d+\.\d+)/m.exec(cl);
+  if (!latest) bad('CHANGELOG.md has no `## <version>` heading');
+  else if (latest[1] !== pkg.version) bad(`CHANGELOG latest is ${latest[1]}, package.json is ${pkg.version}`);
+  else ok(`CHANGELOG.md latest = ${latest[1]}`);
+}
+
+// The hard gates are the v0.2.0 contract of this skill: if the section or one of
+// G1..G5 disappears, the preset silently loses its stop conditions.
+if (fs.existsSync(skillFile)) {
+  const skillText = fs.readFileSync(skillFile, 'utf8');
+  if (!/^##\s*0\.1\s+硬门禁/m.test(skillText)) bad('SKILL.md is missing the §0.1 硬门禁 section');
+  else {
+    const missing = ['G1', 'G2', 'G3', 'G4', 'G5'].filter((g) => !skillText.includes(`**${g}**`));
+    if (missing.length) bad(`SKILL.md 硬门禁 is missing gate(s): ${missing.join(', ')}`);
+    else ok('SKILL.md 硬门禁 G1–G5 present');
+  }
+}
+
+if (!exists('.github/workflows/validate.yml')) bad('.github/workflows/validate.yml missing — nothing enforces the checks');
+else ok('CI workflow present');
 
 if (!exists('LICENSE')) bad('LICENSE missing although package.json declares a license');
 else ok('LICENSE present');

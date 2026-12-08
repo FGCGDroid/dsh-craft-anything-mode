@@ -1,7 +1,7 @@
 {
   "name": "dsh-craft-anything-mode",
-  "version": "0.1.0",
-  "description": "DSH 复刻模式（Craft Anything）：把 storytold/craft-anything 的 Study → Build → Check → Ready 净室复刻闭环做成一档可选预设，带证据记录、量化检查项与项目状态目录",
+  "version": "0.2.0",
+  "description": "DSH 复刻模式（Craft Anything）：把 storytold/craft-anything 的 Study → Build → Check → Ready 净室复刻闭环做成一档可选预设，带证据记录、量化检查项、硬门禁与项目状态目录",
   "license": "MIT",
   "author": "FGCGDroid",
   "type": "module",
@@ -18,10 +18,13 @@
     "skills",
     "tools",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "scripts": {
-    "validate": "node tools/validate.cjs"
+    "validate": "node tools/validate.cjs",
+    "verify:pack": "node tools/verify-pack.cjs",
+    "build:tgz": "npm pack --pack-destination dist"
   },
   "keywords": [
     "dsh",
@@ -43,7 +46,8 @@
     }
   },
   "engines": {
-    "dsh": ">=0.2.2-rc.5"
+    "dsh": ">=0.2.2-rc.5",
+    "node": ">=20.16"
   },
   "devDependencies": {
     "yaml": "^2.4.2"

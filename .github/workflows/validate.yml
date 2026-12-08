@@ -1,0 +1,44 @@
+name: validate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    name: validate bundle contract
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # No lockfile is committed on purpose: the only dependency is a dev-time
+      # YAML parser, and a stale lock is worse than a fresh resolve here.
+      - name: Install dev dependency
+        run: npm install --no-audit --no-fund
+
+      - name: Bundle contract (patch rows, required config, !!js, skill roots)
+        run: npm run validate
+
+      - name: Packed contents
+        run: npm run verify:pack
+
+      - name: Build the release tarball
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: npm run build:tgz
+
+      - name: Upload the tarball
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dsh-craft-anything-mode-tgz
+          path: dist/*.tgz
+          if-no-files-found: error

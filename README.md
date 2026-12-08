@@ -1,9 +1,15 @@
 # 复刻模式（Craft Anything）· DSH 预设
 
+[![validate](https://github.com/FGCGDroid/dsh-craft-anything-mode/actions/workflows/validate.yml/badge.svg)](https://github.com/FGCGDroid/dsh-craft-anything-mode/actions/workflows/validate.yml)
+[![license: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![dsh](https://img.shields.io/badge/dsh-%E2%89%A50.2.2--rc.5-blue.svg)](#安装)
+
 把 [storytold/craft-anything](https://github.com/storytold/craft-anything) 的方法论做成一档 DSH 可选预设。
 
 > 上游一句主张：**See how any website, app or game works, then have AI build your own version; an open-source, clean-room engine in pure Rust.**
 > 它上架数日冲上 GitHub 趋势榜前列；截至 2026-12，仓库约 5 万 star（查得 49,785）。
+
+当前版本 **0.2.0**，变更见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 它解决什么
 
@@ -22,6 +28,22 @@
 
 收敛的定义：`high` + `medium` 未吻合项降到 0，且剩下的 `low` 项被用户明确接受。**不是**“感觉差不多了”。
 
+## 硬门禁（0.2.0）
+
+技能里新增 `§0.1 硬门禁`，把“要不要继续”从建议变成**停机条件**。任何一条不满足，停下来补齐；补不齐写进 `inbox/` 问用户，不许绕过去。
+
+| # | 门禁 | 判定 | 不通过的后果 |
+|---|---|---|---|
+| **G1** | 模式已定 | `craft.json.mode` ∈ `{clean-room, deep}` | 先问用户，不许默认猜 |
+| **G2** | 规格先行 | `spec.md` 存在，每条规则挂 `ev-xxxx` | 不许开 Build |
+| **G3** | 证据可追 | 每个判断都有 `id` / `confidence` / `coverage` | 该条降级 `unknown` |
+| **G4** | 净室不越界 | `capture/` 里没有源码 / 页面 JS / source map / 资源包内文件 | Study 作废重做，或显式切深层 |
+| **G5** | 检查可复现 | 每轮新增 `checks/round-<n>.json`，数值带单位 | 该轮不计入收敛 |
+
+违规的处置也写死了：G2/G3 违反该轮 Build 作废，G4 违反整次 Study 作废并如实告知，G5 违反不算收敛轮次。**不许悄悄补记录把违规洗掉。**
+
+这些不是靠工具开关强制的——DSH 里同一套工具深层也要用，所以门禁靠人设 + 技能约束。要更硬的隔离，请配合更严格的权限预设使用。
+
 ## 净室 还是 深层
 
 - **净室（默认）**：不读原作内部——不读代码、文件、页面源码、资源包。只看访客可见的画面、文字、量到的布局样式、运行时行为。
@@ -29,47 +51,64 @@
 
 这是一条**合规边界**，不只是功能开关：净室把流程切成“研究可观察行为 → 产出行为规格 → 由实现方照规格独立构建”，让实现环节不接触反编译结果。
 
-模式写进 `craft.json.mode`，开工时确认一次。
-
 ## 装什么
 
 纯声明式 bundle：本包**自身不导出插件**（没有 `lib/`，没有 `index.js`），Loader 只把 `cordis.patch.yml` 当作一层 patch，往条目列表里插入一个 preset 声明行（`preset-craft`）。
 
-运行时唯一的“代码”是 YAML 里的 2 条 `!!js` 目录解析表达式；`tools/validate.cjs` 是离线校验脚本，不参与装载。
+运行时唯一的“代码”是 YAML 里的 2 条 `!!js` 目录解析表达式；`tools/` 下两个脚本是离线校验，不参与装载。
 
 | 文件 | 内容 |
 |---|---|
-| `cordis.patch.yml` | 一个 `preset-craft` 声明行 |
-| `skills/craft-anything/SKILL.md` | 观测矩阵、证据格式、行为规格模板、检查协议、收敛条件、上游 CLI 桥接、反模式表 |
-| `tools/validate.cjs` | 离线校验：行结构、必填 config、`!!js` 求值、技能根解析、打包清单 |
-| `package.json` | `dsh.bundle.patch` 指向上面那个 patch |
-
-| 组成 | 内容 |
-|---|---|
-| `persona` | 三条铁律、四步闭环、净室/深层、项目目录契约、合规红线 |
-| 工具行 | shell（构建/比对）、fs + fs-search、web（观测）、todo、ask_user、goal、subagent/workflow（多页并行 Study）、compaction（早压大文本） |
+| `cordis.patch.yml` | 一个 `preset-craft` 声明行（人设 + 工具行 + 技能根） |
+| `skills/craft-anything/SKILL.md` | 开工顺序、**硬门禁**、观测矩阵、证据格式、规格模板、检查协议、收敛条件、CLI 桥接、反模式 |
+| `tools/validate.cjs` | 离线校验：行结构、id 唯一性、必填 config、`!!js` 求值、技能根解析、版本/CHANGELOG 一致、CI 与打包清单 |
+| `tools/verify-pack.cjs` | 打包内容断言：该带的带上了，`node_modules/`、`.git/` 没混进去 |
+| `CHANGELOG.md` | 版本变更 |
 
 ## 安装
 
-要求 **DSH ≥ 0.2.2-rc.5**（本包对着这个版本逐行校验；低版本上 `includeDefaultRoots` 等配置键不存在，会挂载失败）。
+要求 **DSH ≥ 0.2.2-rc.5**、**Node ≥ 20.16**（`process.getBuiltinModule` 的底线；低版本挂载时会抛错）。
 
-```powershell
-# 在 DSH 里，对插件管理器执行（需要 Full access 或授权）
-# action: install_bundle, target: <本目录绝对路径>
+**方式一：从 Release 的 tgz 装（推荐，固定版本）**
+
+到 [Releases](https://github.com/FGCGDroid/dsh-craft-anything-mode/releases) 下 `dsh-craft-anything-mode-0.2.0.tgz`，然后：
+
+```text
+# 对插件管理器执行（需要 Full access 或授权）
+action: install_bundle
+target: <tgz 的绝对路径>
 ```
 
-或直接在 **Plugins** 面板里从本地目录安装。
+**方式二：本地目录（link 安装，改完即生效）**
+
+```text
+action: install_bundle
+target: <本仓库目录的绝对路径>
+```
+
+或在 **Plugins** 面板里从本地目录安装。注意 link 安装指向该目录本身——**移动/改名目录会解析失败**（`cannot resolve profile bundle`），要么固定目录，要么改用方式一。
 
 装完在新会话的模式列表里选「复刻模式」。现有会话保持原插件版本，**必须开新会话**才生效。
+
+**卸载**
+
+```text
+action: remove_bundle
+target: dsh-craft-anything-mode
+```
+
+`remove_bundle` 只解除登记，不会删源目录。
 
 ## 改了先校验
 
 ```powershell
 npm install          # 只为一个 devDependency：yaml
-npm run validate
+npm run validate     # 契约校验
+npm run verify:pack  # 打包内容断言
+npm run build:tgz    # 产出 dist/dsh-craft-anything-mode-<version>.tgz
 ```
 
-脚本不装载任何东西，只做静态核对：patch 结构、25 行插件 id 唯一性、必填 config（`allowParallelInProgress` / `sampleOverCapGlobResults` 无默认值，缺了直接 mount 失败）、4 条 `!!js` 的语法与求值、`skills/` 目录能否被解析到、`files[]` 是否带全。全绿再提交。
+push / PR 会自动跑同一套（`.github/workflows/validate.yml`）。
 
 没法联网装依赖时，可以借 DSH 自带的 `yaml` 跑（它打包在 `app.asar` 里，普通 node 读不到，得用 Desktop 那个运行时）：
 
@@ -95,6 +134,19 @@ $env:ELECTRON_RUN_AS_NODE = 1
 
 续跑时它先读 `craft.json` + 最新 `checks/`，不会重新 Study。
 
+## 项目目录
+
+```
+<project>/
+  craft.json         请求、目标、模式、阶段、历史轮次
+  spec.md            行为规格（Build 的唯一输入）
+  capture/           原始观测（截图、量到的样式、导出文本、行为记录）
+  investigation/evidence.jsonl
+  app/               生成的源码
+  checks/round-<n>.json
+  inbox/             待用户拍板的问题与待批准动作
+```
+
 ## 接了上游引擎能力更强（可选）
 
 装了 `craft-anything-cli` 就有 320 个工具（上游自述：300 个在引擎内，其余来自 AI 与 setup 层）——解包、反汇编、伪 C、调用图、抓包、Unity/Unreal/Godot 资源。
@@ -116,8 +168,8 @@ craft-anything-cli mcp                                                  # 给任
 - **净室对“依赖内部逻辑而非可见行为”的软件天然受限**——这跟上游一致。
 - **深层模式的合规责任完全在用户一侧**。
 - 上游本身是 **early alpha**（v0.6.x），复杂目标（大型游戏、闭源桌面应用）的端到端成功率仍需实测。
-- 预设只改行为约定，**不强制**净室边界：工具是同一套，边界靠人设与技能约束。要更强隔离，请配合更严格的权限预设使用。
-- 校验是**静态**的：它能证明 patch 结构与包名对得上，证不了“在本机真能挂载”。装完请开一个新会话确认模式列表里没有“加载失败”。
+- 门禁靠**人设 + 技能**约束，不靠工具开关；要硬隔离请配合更严格的权限预设。
+- 校验是**静态**的：能证明 patch 结构与包名对得上、tarball 内容正确，证不了“在你的机器上真能挂载”。装完请开一个新会话确认模式列表里没有“加载失败”。
 
 ## 许可与致谢
 
