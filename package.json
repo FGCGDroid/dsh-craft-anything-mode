@@ -24,7 +24,7 @@
   "scripts": {
     "validate": "node tools/validate.cjs",
     "verify:pack": "node tools/verify-pack.cjs",
-    "build:tgz": "npm pack --pack-destination dist"
+    "build:tgz": "node -e \"require('node:fs').mkdirSync('dist',{recursive:true})\" && npm pack --pack-destination dist"
   },
   "keywords": [
     "dsh",
