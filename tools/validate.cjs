@@ -370,7 +370,7 @@ for (const s of ['validate', 'verify:pack', 'build:tgz']) {
 }
 
 const files = Array.isArray(pkg.files) ? pkg.files : [];
-for (const needed of ['cordis.patch.yml', 'skills', 'LICENSE']) {
+for (const needed of ['cordis.patch.yml', 'skills', 'LICENSE', 'locale/*.json', 'docs', 'icon.svg']) {
   if (!files.includes(needed)) bad(`package.json files[] does not ship ${needed}`);
   else ok(`files[] ships ${needed}`);
 }
@@ -403,6 +403,91 @@ if (fs.existsSync(skillFile)) {
 
 if (!exists('.github/workflows/validate.yml')) bad('.github/workflows/validate.yml missing — nothing enforces the checks');
 else ok('CI workflow present');
+
+// ── plugin detail surface ───────────────────────────────────────────────────
+// Plugin Manager reads meta.title / meta.description from exported locale JSON
+// and an icon from exported resources *without* activating the preset. These
+// files are the bundle's page in the Plugins panel, so a missing export or a
+// malformed detail document ships a broken page rather than failing loudly.
+
+console.log('== plugin detail surface ==');
+const exportsMap = pkg.exports || {};
+if (!Object.prototype.hasOwnProperty.call(exportsMap, './icon')) bad('package.json exports is missing "./icon"');
+else ok('exports exposes ./icon');
+if (!Object.prototype.hasOwnProperty.call(exportsMap, './locale/*.json')) {
+  bad('package.json exports is missing "./locale/*.json"');
+} else ok('exports exposes ./locale/*.json');
+
+for (const lang of ['en', 'zh']) {
+  const rel = `locale/${lang}.json`;
+  if (!exists(rel)) {
+    bad(`missing ${rel}`);
+    continue;
+  }
+  let meta;
+  try {
+    meta = (JSON.parse(readText(rel)) || {}).meta || {};
+  } catch (e) {
+    bad(`${rel} does not parse: ${e.message.split('\n')[0]}`);
+    continue;
+  }
+  if (!meta.title || typeof meta.title !== 'string') bad(`${rel}: meta.title missing`);
+  else ok(`${rel}: title "${meta.title}"`);
+  if (!meta.description || typeof meta.description !== 'string' || meta.description.length < 80) {
+    bad(`${rel}: meta.description missing or shorter than 80 chars`);
+  } else ok(`${rel}: description ${meta.description.length} chars`);
+
+  if (meta.detail === undefined) continue;
+  if (typeof meta.detail !== 'string' || !/\.(md|markdown)$/.test(meta.detail)) {
+    bad(`${rel}: meta.detail must be a path ending in .md or .markdown`);
+    continue;
+  }
+  if (!exists(meta.detail)) {
+    bad(`${rel}: meta.detail file missing: ${meta.detail}`);
+    continue;
+  }
+  const docPath = path.join(root, meta.detail);
+  const lines = readText(meta.detail)
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const imageRe = /^!\[[^\]]*\]\(([^)\s]+)\)$/;
+  const images = lines.filter((l) => imageRe.test(l));
+  if (lines.length !== 1 || images.length !== 1) {
+    bad(`${meta.detail}: must be exactly one image line (got ${lines.length} line(s), ${images.length} image(s))`);
+    continue;
+  }
+  const src = imageRe.exec(images[0])[1];
+  const imagePath = path.join(path.dirname(docPath), src);
+  if (!fs.existsSync(imagePath)) bad(`${meta.detail}: image not found: ${src}`);
+  else ok(`${meta.detail}: one image (${src})`);
+}
+
+// Icon: Plugin Manager loads it as an image, so it must be self-contained
+// geometry under 256 KiB on the 36×36 canvas.
+if (!exists('icon.svg')) bad('icon.svg missing');
+else {
+  const iconBytes = fs.readFileSync(path.join(root, 'icon.svg'));
+  const iconText = iconBytes.toString('utf8');
+  if (iconBytes.length > 256 * 1024) bad(`icon.svg is ${iconBytes.length} B, over the 256 KiB limit`);
+  else ok(`icon.svg ${iconBytes.length} B`);
+  if (/<(script|foreignObject|text|image|style)\b/i.test(iconText)) {
+    bad('icon.svg carries script/foreignObject/text/image/style — icons must be self-contained geometry');
+  } else ok('icon.svg is self-contained geometry');
+  if (!/viewBox="0 0 36 36"/.test(iconText)) bad('icon.svg must use width=36 height=36 viewBox="0 0 36 36"');
+  else ok('icon.svg uses the 36×36 canvas');
+}
+
+// Feature image: 640×300, one screenshot-like illustration per bundle.
+if (!exists('docs/preview.svg')) bad('docs/preview.svg missing');
+else {
+  const preview = readText('docs/preview.svg');
+  if (!/width="640"/.test(preview) || !/height="300"/.test(preview) || !/viewBox="0 0 640 300"/.test(preview)) {
+    bad('docs/preview.svg must be width=640 height=300 viewBox="0 0 640 300"');
+  } else ok('docs/preview.svg is 640×300');
+  if (/<(script|foreignObject|text|image|style)\b/i.test(preview)) bad('docs/preview.svg carries disallowed elements');
+  else ok('docs/preview.svg is self-contained');
+}
 
 if (!exists('LICENSE')) bad('LICENSE missing although package.json declares a license');
 else ok('LICENSE present');

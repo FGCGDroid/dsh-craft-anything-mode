@@ -1,10 +1,15 @@
 {
   "name": "dsh-craft-anything-mode",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "DSH 复刻模式（Craft Anything）：把 storytold/craft-anything 的 Study → Build → Check → Ready 净室复刻闭环做成一档可选预设，带证据记录、量化检查项、硬门禁与项目状态目录",
   "license": "MIT",
   "author": "FGCGDroid",
   "type": "module",
+  "exports": {
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/FGCGDroid/dsh-craft-anything-mode.git"
@@ -17,6 +22,9 @@
     "cordis.patch.yml",
     "skills",
     "tools",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
     "README.md",
     "CHANGELOG.md",
     "LICENSE"
@@ -24,7 +32,8 @@
   "scripts": {
     "validate": "node tools/validate.cjs",
     "verify:pack": "node tools/verify-pack.cjs",
-    "build:tgz": "node -e \"require('node:fs').mkdirSync('dist',{recursive:true})\" && npm pack --pack-destination dist"
+    "build:tgz": "node -e \"require('node:fs').mkdirSync('dist',{recursive:true})\" && npm pack --pack-destination dist",
+    "ci": "npm run validate && npm run verify:pack"
   },
   "keywords": [
     "dsh",
@@ -46,7 +55,7 @@
     }
   },
   "engines": {
-    "dsh": ">=0.2.2-rc.5",
+    "dsh": ">=0.2.2-rc.5 <0.3.0-0",
     "node": ">=20.16"
   },
   "devDependencies": {

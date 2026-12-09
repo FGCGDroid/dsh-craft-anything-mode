@@ -17,8 +17,19 @@ const { execSync } = require('node:child_process');
 const root = path.resolve(process.argv[2] || path.join(__dirname, '..'));
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 
-// Runtime files a profile needs to mount the preset.
-const REQUIRED = ['package.json', 'cordis.patch.yml', 'skills/craft-anything/SKILL.md'];
+// Runtime files a profile needs to mount the preset, plus the display surface
+// Plugin Manager reads without activating it.
+const REQUIRED = [
+  'package.json',
+  'cordis.patch.yml',
+  'skills/craft-anything/SKILL.md',
+  'locale/en.json',
+  'locale/zh.json',
+  'icon.svg',
+  'docs/DETAIL.md',
+  'docs/DETAIL.zh.md',
+  'docs/preview.svg',
+];
 const REQUIRED_ANY = ['README.md', 'LICENSE', 'CHANGELOG.md'];
 
 // Things that must never ride along: local installs, VCS metadata, build output.

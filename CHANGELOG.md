@@ -2,6 +2,27 @@
 
 本文件记录本预设的行为变更。版本号遵循 semver：`preset` 的行为约定变更是 `minor`，纯文档/注释/校验脚本变更是 `patch`。
 
+## 0.3.0 — 2026-12-09
+
+### 新增
+
+- **插件详情页**：`locale/en.json`、`locale/zh.json` 提供 `meta.title` / `meta.description` / `meta.detail`；`docs/DETAIL.md`、`docs/DETAIL.zh.md` 各挂一张 640×300 功能图 `docs/preview.svg`；`icon.svg` 是 36×36 的自包含图标。Plugin Manager 不激活预设也能读出这些元信息。
+- `package.json` 补 `exports`（`./locale/*.json`、`./icon`、`./package.json`），否则详情页与图标读不到。
+- `npm run ci`：一条命令跑 `validate` + `verify:pack`。
+
+### 变更
+
+- `engines.dsh` 从开口的 `>=0.2.2-rc.5` 收紧为 `>=0.2.2-rc.5 <0.3.0-0`：DSH 0.3 的破坏性变更不会静默装上。
+- 版本号 `0.2.0` → `0.3.0`。
+- `tools/validate.cjs` 新增详情面校验：exports 子路径、locale 元信息、`meta.detail` 指向的文档必须是「恰好一行图」、图标与预览图的尺寸与自包含性。
+- `tools/verify-pack.cjs` 的必需文件清单补上 locale / docs / icon。
+- README 补详情页说明。
+
+### 未变
+
+- `cordis.patch.yml` 的 preset 声明与插件行未改。
+- 技能里的硬门禁 G1–G5、观测矩阵、证据格式、检查协议未改。
+
 ## 0.2.0 — 2026-12-08
 
 ### 新增

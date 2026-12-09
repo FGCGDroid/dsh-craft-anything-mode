@@ -9,7 +9,7 @@
 > 上游一句主张：**See how any website, app or game works, then have AI build your own version; an open-source, clean-room engine in pure Rust.**
 > 它上架数日冲上 GitHub 趋势榜前列；截至 2026-12，仓库约 5 万 star（查得 49,785）。
 
-当前版本 **0.2.0**，变更见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本 **0.3.0**，变更见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 它解决什么
 
@@ -61,9 +61,23 @@
 |---|---|
 | `cordis.patch.yml` | 一个 `preset-craft` 声明行（人设 + 工具行 + 技能根） |
 | `skills/craft-anything/SKILL.md` | 开工顺序、**硬门禁**、观测矩阵、证据格式、规格模板、检查协议、收敛条件、CLI 桥接、反模式 |
-| `tools/validate.cjs` | 离线校验：行结构、id 唯一性、必填 config、`!!js` 求值、技能根解析、版本/CHANGELOG 一致、CI 与打包清单 |
+| `locale/en.json` `locale/zh.json` | Plugin Manager 读的标题/描述/详情页路径（不激活也能读到） |
+| `docs/DETAIL.md` `docs/DETAIL.zh.md` | 详情页文档：各一行，挂 `docs/preview.svg` |
+| `icon.svg` | 36×36 自包含图标 |
+| `tools/validate.cjs` | 离线校验：行结构、id 唯一性、必填 config、`!!js` 求值、技能根解析、版本/CHANGELOG 一致、详情面与打包清单 |
 | `tools/verify-pack.cjs` | 打包内容断言：该带的带上了，`node_modules/`、`.git/` 没混进去 |
 | `CHANGELOG.md` | 版本变更 |
+
+## 插件详情页
+
+Plugins 面板里的卡片读的是 `locale/*.json` 的 `meta.title` / `meta.description`，图标走 `exports["./icon"]`，详情页走 `meta.detail` 指向的文档——**不激活预设也会显示**：
+
+| 语言 | 标题 | 详情文档 |
+|---|---|---|
+| `en` | Replication mode | `docs/DETAIL.md` |
+| `zh` | 复刻模式 | `docs/DETAIL.zh.md` |
+
+两张详情文档都只挂同一张 640×300 的功能图 `docs/preview.svg`（纯几何、无文字，两种主题都能看）。`package.json` 的 `exports` 必须同时暴露 `./locale/*.json` 与 `./icon`，否则面板读不到；`files[]` 也必须带上 `locale`、`docs`、`icon.svg`，否则打包后丢文件。这条由 `tools/validate.cjs` 守着。
 
 ## 安装
 

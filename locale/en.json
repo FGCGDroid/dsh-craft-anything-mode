@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Replication mode",
+    "detail": "docs/DETAIL.md",
+    "description": "Adds a “Replication mode” agent preset for rebuilding a website, app, or game from its observable behaviour. The agent studies the target with real tools, writes a behaviour spec, builds a new project from scratch, then compares the rebuild against the original and reports each named mismatch with a severity until none of the high or medium ones remain. Clean room is the default: the original's code, files, page scripts, and asset bundles stay unread, and the agent asks before switching to deep mode. Pick the preset for a new session; work stays in a project folder with craft.json, spec.md, capture/, investigation/, app/, checks/, and inbox/. Hard gates G1–G5 stop the run instead of continuing on assumptions. Limitations: visual accuracy depends on screenshots (a browser-use provider or images you supply) — without them the mode matches only visible text and structure and says so; the gates are persona and skill rules, not an OS sandbox."
+  }
+}
