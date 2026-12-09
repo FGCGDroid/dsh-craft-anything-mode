@@ -2,6 +2,17 @@
 
 本文件记录本预设的行为变更。版本号遵循 semver：`preset` 的行为约定变更是 `minor`，纯文档/注释/校验脚本变更是 `patch`。
 
+## 0.3.3 — 2026-12-09
+
+### 文档
+
+- 新增 `docs/demo.gif`（20 帧 / 约 320 KB）：把一轮完整闭环画成终端日志——输入目标、
+  Study 产出 capture/ 与 evidence.jsonl、写 spec.md、Build、三轮 Check 把 high/medium 清零，
+  最后落到收敛柱状图。旁注标明「示意动画 · 非录屏」。
+- README 顶部换成这张操作演示；`docs/preview.svg` 保留给插件详情页。
+- 新增 **贡献者** 与 **Star 趋势** 两节：contrib.rocks 头像墙 + 贡献入口，
+  star-history 图表带明暗主题两套（`<picture>`）。
+- 收敛柱状示意由 4 轮改为 3 轮（0.82 / 0.94 / 0.99），与 GIF 里的数字一致。
 ## 0.3.2 — 2026-12-09
 
 ### 文档

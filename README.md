@@ -21,7 +21,11 @@
 </p>
 
 <p align="center">
-  <img src="docs/preview.svg" width="820" alt="左边是目标界面，右边是按行为规格重建的副本，差异被逐个标出">
+  <img src="docs/demo.gif" width="760" alt="操作演示：输入复刻目标、观测产出证据、写行为规格、构建、三轮检查把 high 与 medium 差异清零">
+</p>
+
+<p align="center">
+  <sub>操作演示 · 示意动画（非录屏），画的是预设真实写入的 <code>capture/</code>、<code>evidence.jsonl</code> 与 <code>checks/</code></sub>
 </p>
 
 ---
@@ -81,9 +85,8 @@ flowchart LR
 
 ```text
 round 1   ████████░░░░░░   0.82    high 2 · medium 5
-round 2   ██████████░░░░   0.91    high 0 · medium 3
-round 3   ████████████░░   0.96    high 0 · medium 1
-round 4   █████████████░   0.99    high 0 · medium 0 · low 2（已接受）
+round 2   ██████████░░░░   0.94    high 0 · medium 1
+round 3   █████████████░   0.99    high 0 · medium 0 · low 2（已接受）
 ```
 
 <sub>示意数据，用来展示 `checks/` 的形状；真实数值取决于目标与观测手段。</sub>
@@ -192,7 +195,7 @@ target: dsh-craft-anything-mode
 | `cordis.patch.yml` | `preset-craft` 声明行：人设 + 工具行 + 技能根 |
 | `skills/craft-anything/SKILL.md` | 开工顺序、硬门禁、观测矩阵、证据格式、规格模板、检查协议、CLI 桥接、反模式 |
 | `locale/*.json` | Plugins 面板读的标题 / 描述 / 详情页路径 |
-| `docs/` | 详情页文档与 640×300 功能图 |
+| `docs/` | 详情页文档、640×300 功能图、操作演示 GIF |
 | `icon.svg` | 36×36 自包含图标 |
 | `tools/` | 离线校验：契约、详情面、打包内容 |
 
@@ -253,6 +256,30 @@ craft-anything-cli mcp                                             # 给任何 M
 - 不是沙箱：净室是行为约定，不是内核隔离；要硬隔离请配合更严格的权限预设。
 - 不是 DRM / 登录 / 反作弊的绕过工具。
 - 不替你决定风格：技术栈与「某项差异能否接受」永远由你拍板。
+
+## 贡献者
+
+<a href="https://github.com/FGCGDroid/dsh-craft-anything-mode/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=FGCGDroid/dsh-craft-anything-mode" alt="Contributors">
+</a>
+
+这个仓库还很年轻，墙上的位置够用。能被合并的贡献大概是这几类：
+
+- **报问题**：贴 `craft.json` + 出问题那一轮的 `checks/round-<n>.json`，比截图有用一百倍。
+- **补技能**：针对某类目标（Flutter / Electron / Unity）补观测矩阵的一行，附上你实际量到的东西。
+- **修校验**：`tools/validate.cjs` 里还缺的断言——只要能写出一条会红/会绿的判定，就是好 PR。
+- **翻译**：`locale/` 与文档的语言版本。
+
+> 如果这档预设帮你省下了几轮贴图返工，点个 ⭐ 就是最实在的支持。
+
+## Star 趋势
+
+<a href="https://star-history.com/#FGCGDroid/dsh-craft-anything-mode&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=FGCGDroid/dsh-craft-anything-mode&type=Date&theme=dark" />
+    <img src="https://api.star-history.com/svg?repos=FGCGDroid/dsh-craft-anything-mode&type=Date" width="700" alt="Star History Chart" />
+  </picture>
+</a>
 
 ## 许可与致谢
 
