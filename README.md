@@ -28,7 +28,7 @@
 
 收敛的定义：`high` + `medium` 未吻合项降到 0，且剩下的 `low` 项被用户明确接受。**不是**“感觉差不多了”。
 
-## 硬门禁（0.2.0）
+## 硬门禁（G1–G5）
 
 技能里新增 `§0.1 硬门禁`，把“要不要继续”从建议变成**停机条件**。任何一条不满足，停下来补齐；补不齐写进 `inbox/` 问用户，不许绕过去。
 
@@ -85,7 +85,7 @@ Plugins 面板里的卡片读的是 `locale/*.json` 的 `meta.title` / `meta.des
 
 **方式一：从 Release 的 tgz 装（推荐，固定版本）**
 
-到 [Releases](https://github.com/FGCGDroid/dsh-craft-anything-mode/releases) 下 `dsh-craft-anything-mode-0.2.0.tgz`，然后：
+到 [Releases](https://github.com/FGCGDroid/dsh-craft-anything-mode/releases) 下 `dsh-craft-anything-mode-0.3.0.tgz`，然后：
 
 ```text
 # 对插件管理器执行（需要 Full access 或授权）
