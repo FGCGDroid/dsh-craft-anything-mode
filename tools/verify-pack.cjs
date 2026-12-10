@@ -104,6 +104,16 @@ const stray = files.filter((f) => FORBIDDEN_PREFIXES.some((p) => f.startsWith(p)
 if (stray.length) bad(`tarball carries build/local paths: ${stray.slice(0, 5).join(', ')}`);
 else ok(`no ${FORBIDDEN_PREFIXES.join(' / ')} entries`);
 
+// Every top-level .js is runtime code. A module left out of `files[]` ships a
+// package whose index.js cannot resolve its own imports — the plugin then fails
+// to load with ERR_MODULE_NOT_FOUND, and nothing in validate would notice.
+// (实测：boundary.js 加进代码却忘了加进 files[]，装上直接挂不了。)
+const rootModules = fs.readdirSync(root).filter((f) => f.endsWith('.js'))
+for (const mod of rootModules) {
+  if (!files.includes(mod)) bad(`root module not packed: ${mod} — add it to package.json files[]`);
+}
+if (rootModules.length > 0) ok(`all ${rootModules.length} root module(s) are packed`);
+
 // Every bundled skill must ship: a SKILL.md left out of `files` would give the
 // preset an empty catalog with no error.
 const skillDir = path.join(root, 'skills');
