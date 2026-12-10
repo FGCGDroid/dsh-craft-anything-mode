@@ -274,11 +274,12 @@ craft-anything-cli mcp                                             # 给任何 M
 
 ## Star 趋势
 
-<a href="https://star-history.com/#FGCGDroid/dsh-craft-anything-mode&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=FGCGDroid/dsh-craft-anything-mode&type=Date&theme=dark" />
-    <img src="https://api.star-history.com/svg?repos=FGCGDroid/dsh-craft-anything-mode&type=Date" width="700" alt="Star History Chart" />
-  </picture>
+<a href="https://www.star-history.com/?type=date&repos=FGCGDroid%2Fdsh-craft-anything-mode">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=FGCGDroid/dsh-craft-anything-mode&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=FGCGDroid/dsh-craft-anything-mode&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=FGCGDroid/dsh-craft-anything-mode&type=date&legend=top-left" />
+ </picture>
 </a>
 
 ## 许可与致谢
