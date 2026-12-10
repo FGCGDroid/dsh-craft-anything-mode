@@ -116,3 +116,39 @@ test('候选表里包含常见字段名（供诊断）', () => {
   assert.ok(CONTEXT_CANDIDATES.includes('workspace'))
   assert.ok(CONTEXT_CANDIDATES.includes('session.cwd'))
 })
+
+test('宿主注入的 context.__root 优先于候选字段', async () => {
+  const root = await lab()
+  try {
+    const verdict = resolveRoot({}, { __root: { path: root, source: 'host:workingDirectory' }, cwd: join(root, 'nope') })
+    assert.equal(verdict.ok, true)
+    assert.equal(verdict.root, root)
+    assert.equal(verdict.source, 'host:workingDirectory')
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('context.__root 指向不存在的目录 → 忽略它，继续走候选字段', async () => {
+  const root = await lab()
+  try {
+    const verdict = resolveRoot({}, { __root: { path: join(root, 'nope') }, cwd: root })
+    assert.equal(verdict.ok, true)
+    assert.equal(verdict.source, 'context:cwd', '无效的注入值不能直接采用')
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('args.path 仍然压过 context.__root', async () => {
+  const root = await lab()
+  const other = await lab()
+  try {
+    const verdict = resolveRoot({ path: other }, { __root: { path: root, source: 'host:workingDirectory' } })
+    assert.equal(verdict.source, 'arg:path')
+    assert.equal(verdict.root, other)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+    await rm(other, { recursive: true, force: true })
+  }
+})

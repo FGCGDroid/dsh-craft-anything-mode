@@ -1,3 +1,26 @@
+## 0.12.1 — 2026-12-10
+
+### 修复
+
+- **补上 0.12.0 缺的那一环：会话目录从 `workingDirectory` 服务取，而不是猜 context 字段名**
+  - 0.12.0 实测结果：`craft_run` 返回 `ROOT_UNRESOLVED`，`tried: []` ——
+    context 上根本没有 `cwd` / `workspace` 之类的字段。
+  - 宿主的正确入口（`cordis_inspect_query` 的 Service 目录里确认）：
+    - `workingDirectory`：「One owner for each Session's effective directory」，
+      方法 `get(session)` / `ensure(agent)` / `defaultDirectory`
+    - `agents`：`currentInitiator()` 给出「当前正在执行的 Agent」
+  - 现在 `apply()` 里包一层 `withSessionRoot`：缺 `path` 时按上述服务取会话目录，
+    以 `context.__root` 注入，`resolveRoot` 优先采用它，来源标 `host:workingDirectory`。
+  - 取不到服务时行为不变：候选字段 → 拒绝（仍不回退 `process.cwd()`）。
+
+### 变更
+
+- `index.js`：新增 `sessionDirectory()`、`withSessionRoot()`；4 个注册点都套上
+- `root.js`：新增 `context.__root` 优先分支（无效值会被忽略，继续走候选）
+- `test/root.test.mjs`：+3 项（`__root` 优先、无效 `__root` 被忽略、`args.path` 仍最优先）
+
+测试：195 项通过。
+
 ## 0.12.0 — 2026-12-10
 
 ### 修复

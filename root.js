@@ -68,7 +68,15 @@ export function resolveRoot(args, context) {
     return { ok: true, root: resolve(explicit), source: 'arg:path' }
   }
 
-  // 2) 宿主 context 候选字段
+  // 2) 宿主注入的会话目录（由 index.js 通过 workingDirectory 服务取得，放进 context.__root）
+  const injected = context?.__root
+  if (injected !== null && typeof injected === 'object' && typeof injected.path === 'string' && injected.path !== '') {
+    if (isDirectory(injected.path)) {
+      return { ok: true, root: injected.path, source: injected.source ?? 'host:workingDirectory' }
+    }
+  }
+
+  // 3) 宿主 context 候选字段
   const tried = []
   for (const key of CONTEXT_CANDIDATES) {
     const value = readPath(context, key)
@@ -80,7 +88,7 @@ export function resolveRoot(args, context) {
     }
   }
 
-  // 3) 拒绝（不回退 process.cwd()）
+  // 4) 拒绝（不回退 process.cwd()）
   const hostCwd = process.cwd()
   const hint = `宿主 cwd 是 ${hostCwd}${isDirectory(hostCwd) ? '' : '（不存在）'}，那是 Host 进程的启动目录，不等于会话工作目录。`
   return {

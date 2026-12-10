@@ -548,15 +548,74 @@ export function pipelineToolDefinition() {
     },
   }
 }
+/**
+ * 取当前会话的工作目录（DSH 的 workingDirectory 服务）。
+ *
+ * 实测：context 里没有 cwd / workspace 任何候选字段（craft_run 返回 tried: []）。
+ * 宿主的正确入口是 workingDirectory.get(session) / ensure(agent)，
+ * 而"当前正在执行的 Agent"由 agents.currentInitiator() 给出。
+ */
+async function sessionDirectory(ctx) {
+  try {
+    const wd = ctx.get('workingDirectory')
+    if (!wd) return null
+
+    const agents = ctx.get('agents')
+    const agent = typeof agents?.currentInitiator === 'function' ? agents.currentInitiator() : undefined
+
+    if (agent) {
+      const session = agent.session ?? agent
+      try {
+        const dir = typeof wd.get === 'function' ? wd.get(session) : undefined
+        if (typeof dir === 'string' && dir !== '') return dir
+      } catch {
+        // get 需要完整的 Session 形状；失败就试 ensure
+      }
+      try {
+        if (typeof wd.ensure === 'function') {
+          const dir = await wd.ensure(agent)
+          if (typeof dir === 'string' && dir !== '') return dir
+        }
+      } catch {
+        // 继续兜底
+      }
+    }
+
+    if (typeof wd.defaultDirectory === 'string' && wd.defaultDirectory !== '') return wd.defaultDirectory
+    return null
+  } catch {
+    return null
+  }
+}
+
+/** 包一层：缺 path 时把会话目录注入 context.__root，供 resolveRoot 使用 */
+function withSessionRoot(definition, ctx) {
+  if (!definition || typeof definition.execute !== 'function') return definition
+  return {
+    ...definition,
+    async execute(args, context) {
+      const base = context !== null && typeof context === 'object' ? context : {}
+      const missing = args?.path === undefined || (typeof args.path === 'string' && args.path.trim() === '')
+      if (missing) {
+        const dir = await sessionDirectory(ctx)
+        if (dir !== null) {
+          return definition.execute(args, { ...base, __root: { path: dir, source: 'host:workingDirectory' } })
+        }
+      }
+      return definition.execute(args, base)
+    },
+  }
+}
+
 export function apply(ctx) {
   // 一律经 wrapTool 过边界：剥 undefined / 保证 JSON 可序列化。
   // 少了这一层，带 undefined 的返回会被宿主整条丢弃（实测：craft_mode / craft_checkpoint / craft_task）。
-  ctx.effect(() => ctx.tools.register(wrapTool(exploreToolDefinition())))
-  ctx.effect(() => ctx.tools.register(wrapTool(checkpointToolDefinition())))
-  ctx.effect(() => ctx.tools.register(wrapTool(pipelineToolDefinition())))
+  ctx.effect(() => ctx.tools.register(withSessionRoot(wrapTool(exploreToolDefinition()), ctx)))
+  ctx.effect(() => ctx.tools.register(withSessionRoot(wrapTool(checkpointToolDefinition()), ctx)))
+  ctx.effect(() => ctx.tools.register(withSessionRoot(wrapTool(pipelineToolDefinition()), ctx)))
   // §29 / §30 / §31 / §33 / §34 / §35 / §5.2 / CRAFT-F-003 / §4.1 九个引擎工具
   for (const definition of buildEngineTools()) {
-    ctx.effect(() => ctx.tools.register(wrapTool(definition)))
+    ctx.effect(() => ctx.tools.register(withSessionRoot(wrapTool(definition), ctx)))
   }
   ctx.logger?.info?.(
     '%s: 就绪（12 个工具：craft_explore / craft_checkpoint / craft_run / craft_requirements / craft_spec / craft_plan / craft_edit / craft_test / craft_review / craft_evidence / craft_mode / craft_task）',
