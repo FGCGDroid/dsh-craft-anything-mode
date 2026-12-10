@@ -19,6 +19,7 @@ import { readJsonFile, stripBom, toJsonSafe, wrapTool } from '../boundary.js'
 import { lockMode } from '../scope.js'
 import { initProject } from '../project.js'
 import { buildEngineTools } from '../tools.js'
+import { pipelineToolDefinition } from '../index.js'
 
 const toolByName = (name) => wrapTool(buildEngineTools().find((d) => d.name === name))
 
@@ -199,4 +200,38 @@ test('craft_task project-init：bootstrapped 标记要透传到工具层', async
   const result = await task.execute({ action: 'project-init', path: dir, project })
   assert.equal(result.ok, true)
   assert.equal(result.bootstrapped, true)
+})
+test('不给 path 且 context 没有会话目录时：ROOT_UNRESOLVED，绝不回退 process.cwd()', async () => {
+  const task = toolByName('craft_task')
+  const result = await task.execute({ action: 'status' })
+
+  assert.equal(result.ok, false)
+  assert.equal(result.reason_code, 'ROOT_UNRESOLVED')
+  assert.ok(Array.isArray(result.tried), '要告诉调用方试过哪些候选字段')
+})
+
+test('显式 path 永远优先：即使 context 里有别的目录', async () => {
+  const dir = await lab()
+  const task = toolByName('craft_task')
+  const result = await task.execute({ action: 'status', path: dir }, { cwd: 'C:/definitely/not/here' })
+  assert.equal(result.ok, true)
+})
+
+test('craft_run status：project_found 与 craft_json_state 如实反映工程根', async () => {
+  const dir = await lab()
+  const run = wrapTool(pipelineToolDefinition())
+
+  const empty = await run.execute({ action: 'status', path: dir })
+  assert.equal(empty.project_found, false)
+  assert.equal(empty.craft_json_state, 'missing')
+
+  await writeFile(join(dir, 'craft.json'), '\uFEFF{"mode":"clean-room"}', 'utf8')
+  const found = await run.execute({ action: 'status', path: dir })
+  assert.equal(found.project_found, true)
+  assert.equal(found.craft_json_state, 'ok')
+
+  await writeFile(join(dir, 'craft.json'), '{ broken', 'utf8')
+  const broken = await run.execute({ action: 'status', path: dir })
+  assert.equal(broken.project_found, false)
+  assert.equal(broken.craft_json_state, 'malformed')
 })

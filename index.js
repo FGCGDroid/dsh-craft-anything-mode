@@ -20,7 +20,7 @@ import { DEFAULT_EXCLUDES, LIMITS, explore } from './explore.js'
 import { createCheckpointManager } from './checkpoint.js'
 import { buildEngineTools } from './tools.js'
 import { STAGES, evaluatePipeline } from './stages.js'
-import { wrapTool } from './boundary.js'
+import { wrapTool, stripBom } from './boundary.js'
 import { resolveRoot } from './root.js'
 
 // 库出口：其它包可直接取六个引擎工具定义
@@ -198,12 +198,16 @@ export async function readProject(projectPath) {
   const craftText = await readTextIfExists(join(root, 'craft.json'))
   let craft = null
   if (craftText === null) {
+    found.craftState = 'missing'
     notDecidable.push({ item: 'craft.json', reason: '文件不存在，无法判定 G1 模式' })
   } else {
     try {
-      craft = JSON.parse(craftText)
+      // BOM-safe：Windows 上写出的 craft.json 常带 BOM，裸 parse 会把好文件判成损坏
+      craft = JSON.parse(stripBom(craftText))
       found.craft = true
+      found.craftState = 'ok'
     } catch (error) {
+      found.craftState = 'malformed'
       notDecidable.push({ item: 'craft.json', reason: `JSON 解析失败：${error instanceof Error ? error.message : String(error)}` })
     }
   }
@@ -544,7 +548,17 @@ export function pipelineToolDefinition() {
         }
       }
 
-      return { ok: true, root, appFiles, facts: info.facts, ...result }
+      // 先核对 root 再往下走：project_found=false 说明这个 root 下没有 craft.json，
+      // 别继续按阶段推进（root 的来源见 root.js 的 resolveRoot，缺失时整条调用返回 ROOT_UNRESOLVED）。
+      return {
+        ok: true,
+        root,
+        project_found: info.facts.found.craft === true,
+        craft_json_state: info.facts.found.craftState ?? 'unknown',
+        appFiles,
+        facts: info.facts,
+        ...result,
+      }
     },
   }
 }

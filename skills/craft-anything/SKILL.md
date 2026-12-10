@@ -25,6 +25,11 @@ description: Use in 复刻模式 when replicating a website, desktop app, mobile
 
 九个引擎各管一段：`craft_requirements` → `craft_spec` → `craft_plan` → `craft_edit` → `craft_test` → `craft_review`，加上 `craft_evidence`（证据）、`craft_mode`（模式锁）、`craft_task`（状态机）。**工具说不行，就是不行；别用文字绕过。**
 
+**每次调用工具都显式传 `path`（绝对路径）**，不要依赖默认工作目录——宿主从哪个目录启动是不确定的，回落到 cwd 会读错工程，而且报错看起来像工程损坏。两条判据：
+
+- 缺 `path` 且拿不到会话目录时，工具直接返回 `ROOT_UNRESOLVED`（`tried` 列出试过的候选字段）——**这就是路径问题，不是工程问题**，补上 `path` 再来。
+- `craft_run` 返回 `root` 与 `project_found`：`project_found: false` 说明这个 root 下没有 `craft.json`，**停下核对，别继续按阶段推进**。
+
 没有任何一步能靠"我看过类似的"跳过。
 
 ---

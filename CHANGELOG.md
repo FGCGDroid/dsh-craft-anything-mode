@@ -1,3 +1,28 @@
+## 0.12.2 — 2026-12-10
+
+接着 0.12.x 的根目录解析，把「先核对 root 再往下走」变成工具输出里的既成事实。
+
+### 变更
+
+- **`craft_run` 增加 `project_found` 与 `craft_json_state`**
+  - `project_found`：这个 root 下有没有能读通的 `craft.json`；为 `false` 就说明路径不对，
+    不要在 blocked 阶段上继续推进。
+  - `craft_json_state`：`ok` / `missing` / `malformed` 三态，和 0.11.1 修过的
+    「把损坏说成不存在」对齐。
+- **`craft_run` 读 craft.json 时 strip BOM**：之前 `readProject` 里是裸 `JSON.parse`，
+  Windows 上带 BOM 的 `craft.json` 会被判成 `malformed`，G1 模式读不出来。
+
+### 文档
+
+- 技能 §0 与人设的「显式传 path」规则改写为与 `root.js` 一致的判据：
+  缺 path → `ROOT_UNRESOLVED`（并列 `tried` 候选），不是 cwd 兜底；
+  `project_found: false` → 先核对路径再继续。
+
+### 测试
+
+- 新增 3 项：缺 path 时 `ROOT_UNRESOLVED` 且不回退 cwd、显式 path 优先于 context、
+  `craft_run` 的 `project_found` / `craft_json_state` 三态。
+- 合计 **198** 项通过。
 ## 0.12.1 — 2026-12-10
 
 ### 修复
