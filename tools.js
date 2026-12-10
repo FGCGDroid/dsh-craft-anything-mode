@@ -13,7 +13,7 @@ import { MODES, checkReadTarget, checkWriteTarget, currentMode, lockMode } from 
 import { decide } from './policy.js'
 import { validateRequirements } from './requirements.js'
 import { SPEC_SECTIONS, renderSpecTemplate, validateSpec } from './spec.js'
-import { initProject, readTaskAudit, transitionTask } from './project.js'
+import { initProject, projectGuard, readTaskAudit, transitionTask } from './project.js'
 import { validatePlan } from './plan.js'
 import { collectFileNames, preflight, verify } from './edit.js'
 import { detectScripts, runTests } from './runner.js'
@@ -105,8 +105,14 @@ export function specTool() {
         const target = typeof args?.outputPath === 'string' && args.outputPath.trim() !== '' ? args.outputPath : ''
         if (target === '') return { ok: false, error: 'write 需要 outputPath' }
 
+        // 写之前先确认这里真的有工程；相对路径按**工程根**解析，不是宿主 cwd
+        const rootVerdict = resolveRoot(args, context)
+        if (!rootVerdict.ok) return rootVerdict
+        const guard = await projectGuard(rootVerdict.root)
+        if (!guard.ok) return guard
+
         const md = renderSpecTemplate(args?.requirements ?? {}, {})
-        const full = resolve(target)
+        const full = resolve(rootVerdict.root, target)
         try {
           await mkdir(dirname(full), { recursive: true })
           await writeFile(full, md, 'utf8')
@@ -180,6 +186,10 @@ export function editTool() {
 
       if (action === 'preflight') {
         const targets = Array.isArray(args?.targets) ? args.targets : []
+
+        // 工程门先于模式检查：连工程都没有时报"模式未锁定"会把人带偏（那多半是 path 错了）
+        const guard = await projectGuard(root)
+        if (!guard.ok) return guard
 
         // CRAFT-F-003：模式必须在动工前锁定
         const mode = await currentMode(root)
@@ -364,6 +374,9 @@ export function evidenceTool() {
         return { ok: true, present: loaded.present, records: loaded.records, malformed: loaded.malformed, statuses: EVIDENCE_STATUSES }
       }
       if (action === 'record') {
+        // 工程门：证据要写进某个工程的 investigation/，没有工程就不写（否则污染别的工程）
+        const guard = await projectGuard(root)
+        if (!guard.ok) return guard
         const result = await appendEvidence(root, args?.evidence)
         return result.ok ? { ok: true, record: result.record, path: result.path } : { ok: false, errors: result.errors }
       }
@@ -459,6 +472,9 @@ export function taskTool() {
           : { ok: false, errors: result.errors }
       }
       if (action === 'transition') {
+        // 工程门：状态迁移要追加到某个工程的 audit/tasks.jsonl（project-init 是唯一例外，它会自举）
+        const guard = await projectGuard(root)
+        if (!guard.ok) return guard
         return transitionTask(root, {
           task_id: args?.taskId,
           from: args?.from,

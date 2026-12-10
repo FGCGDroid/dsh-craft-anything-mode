@@ -1,6 +1,6 @@
 {
   "name": "dsh-craft-anything-mode",
-  "version": "0.12.2",
+  "version": "0.12.3",
   "description": "DSH 复刻模式（Craft Anything）：把 storytold/craft-anything 的 Study → Build → Check → Ready 净室复刻闭环做成一档可选预设，带证据记录、量化检查项、硬门禁与项目状态目录",
   "license": "MIT",
   "author": "FGCGDroid",
@@ -63,7 +63,7 @@
     "root.js"
   ],
   "scripts": {
-    "test": "node --test --test-isolation=none test/explore.test.mjs test/requirements.test.mjs test/spec-edit.test.mjs test/runner-review.test.mjs test/tools.test.mjs test/governance.test.mjs test/stages.test.mjs test/pipeline.test.mjs test/deps-advance.test.mjs test/task.test.mjs test/boundary.test.mjs test/root.test.mjs",
+    "test": "node --test --test-isolation=none test/explore.test.mjs test/requirements.test.mjs test/spec-edit.test.mjs test/runner-review.test.mjs test/tools.test.mjs test/governance.test.mjs test/stages.test.mjs test/pipeline.test.mjs test/deps-advance.test.mjs test/task.test.mjs test/boundary.test.mjs test/root.test.mjs test/project-gate.test.mjs",
     "validate": "node tools/validate.cjs",
     "verify:pack": "node tools/verify-pack.cjs",
     "build:tgz": "node -e \"require('node:fs').mkdirSync('dist',{recursive:true})\" && npm pack --pack-destination dist",

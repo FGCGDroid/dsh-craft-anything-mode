@@ -134,6 +134,51 @@ export async function readProjectRecord(root) {
 export const readProjectState = (root) => readJsonFile(join(root, 'craft.json'))
 
 /**
+ * 写操作前的工程门。
+ *
+ * 为什么需要：`craft_run` 的 `project_found` 只是观测，调用方完全可以不理它继续写。
+ * 而写操作一旦落在错的 root 上，后果是**写进别的工程**——`craft_test` 甚至会在
+ * 那个目录里跑别人的测试脚本。所以写类工具必须自己确认「这里真的有个工程」。
+ *
+ * 唯一的例外是 `craft_task action=project-init`：它就是用来创建 craft.json 的，
+ * 不能反过来要求 craft.json 先存在。
+ */
+export async function projectGuard(root) {
+  const state = await readProjectState(root)
+
+  if (state.state === 'ok') {
+    if (isObject(state.value)) return { ok: true, record: state.value }
+    return {
+      ok: false,
+      reason_code: 'PROJECT_MALFORMED',
+      error: 'craft.json 顶层不是对象',
+      remedy: 'craft.json 必须是 JSON 对象，例如 {"target":"<目标>"}。',
+    }
+  }
+
+  if (state.state === 'malformed') {
+    return {
+      ok: false,
+      reason_code: 'PROJECT_MALFORMED',
+      error: `craft.json 无法解析：${state.error}`,
+      remedy: '修好 JSON 语法后重试（工具已兼容 UTF-8 BOM，语法错仍需人工修）。',
+    }
+  }
+
+  if (state.state === 'unreadable') {
+    return { ok: false, reason_code: 'PROJECT_UNREADABLE', error: state.error, remedy: '检查文件权限后重试。' }
+  }
+
+  return {
+    ok: false,
+    reason_code: 'PROJECT_MISSING',
+    error: `没有工程：${root} 下没有 craft.json`,
+    remedy: '先 craft_task action=project-init 建工程（会自举 craft.json），或手写 {"target":"<目标>"}。'
+      + '写操作不会在没有工程的目录里执行——那多半是 path 传错了。',
+  }
+}
+
+/**
  * 把 Project 写进 craft.json.project（幂等：已有项目则拒绝覆盖）。
  *
  * craft.json 不存在时**直接创建**：这是唯一的自举入口。否则新工程会卡在

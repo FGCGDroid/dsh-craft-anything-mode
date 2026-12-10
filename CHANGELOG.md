@@ -1,3 +1,30 @@
+## 0.12.3 — 2026-12-10
+
+把「先核对 root」从观测变成**写入门**：`project_found` 只是提示，调用方完全可以不理；
+写操作一旦落在错的 root 上，是**写进别的工程**（`craft_test` 甚至会在那里跑别人的测试脚本）。
+
+### 新增
+
+- **`projectGuard`（`project.js`）+ 五个写入口的工程门**
+  - `craft_spec action=write`、`craft_evidence action=record`、`craft_edit action=preflight`、
+    `craft_task action=transition`：root 下没有能读通的 `craft.json` → `PROJECT_MISSING`，
+    附 remedy 指向 `craft_task action=project-init`，**不产生任何副作用**。
+  - `craft.json` 存在但解析失败 → `PROJECT_MALFORMED`（不是「没有工程」）。
+  - **唯一例外**：`craft_task action=project-init` —— 它本来就是创建 craft.json 的。
+  - `craft_mode action=lock` 仍由 `scope.lockMode` 自己把关（已有 PROJECT_MISSING / MALFORMED）。
+- **门在模式检查之前**：没有工程时先报 `PROJECT_MISSING`，不再给出会误导的「模式未锁定」。
+
+### 修复
+
+- **`craft_spec action=write` 的 `outputPath` 之前按宿主 cwd 解析**（`resolve(target)`），
+  绕开了 root 解析；现在相对路径按**工程根**解析。
+
+### 测试
+
+- 新增 `test/project-gate.test.mjs`（8 项）：四个写入口在无工程时被拒且不落盘/不追加、
+  损坏 craft.json 报 MALFORMED、project-init 例外、有工程时放行、
+  `outputPath` 落到工程根。
+- 合计 **206** 项通过。
 ## 0.12.2 — 2026-12-10
 
 接着 0.12.x 的根目录解析，把「先核对 root 再往下走」变成工具输出里的既成事实。

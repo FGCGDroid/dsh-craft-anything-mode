@@ -109,8 +109,22 @@ test('craft_spec write：没有 confirmWrite 不落盘', async () => {
 
     await assert.rejects(() => readFile(target, 'utf8'), '不得写盘')
 
+    // 0.12.3 起写操作要求工程存在：没有 craft.json 的目录会被工程门挡住
+    const refusedNoProject = await definition.execute({
+      action: 'write',
+      path: root,
+      outputPath: target,
+      confirmWrite: true,
+      requirements: { goal: 'demo' },
+    })
+    assert.equal(refusedNoProject.ok, false)
+    assert.equal(refusedNoProject.reason_code, 'PROJECT_MISSING')
+
+    await writeFile(join(root, 'craft.json'), JSON.stringify({ target: 'https://example.com' }), 'utf8')
+
     const written = await definition.execute({
       action: 'write',
+      path: root,
       outputPath: target,
       confirmWrite: true,
       requirements: { goal: 'demo', scope: { include: ['a'], exclude: [] }, acceptance: ['ok'] },
