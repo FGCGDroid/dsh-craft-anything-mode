@@ -206,10 +206,11 @@ target: dsh-craft-anything-mode
 | `craft_checkpoint` | git 检查点：HEAD/分支/变更/摘要 | 只读，不提交不改树 |
 
 **边界上做过三件事**（都是实测踩出来的）：
-
 - **剥 `undefined`**：工具返回里带 `undefined` 会被宿主判定 `value is not lossless JSON` 并丢弃整条结果，而磁盘副作用已经发生。现在所有结果统一过 `boundary.js`。
 - **兼容 BOM**：Windows 上 PowerShell / 记事本写出的 `craft.json`、`package.json` 常带 UTF-8 BOM，裸 `JSON.parse` 会失败并被误报成「文件不存在」。现在 strip BOM，并把 `missing` 与 `malformed` 分开报。
 - **自举 `craft.json`**：`craft_task action=project-init` 在 `craft.json` 缺失时直接创建，解开「锁模式要先有工程、建工程要先有 craft.json」的死循环。
+
+插件在 `apply()` 里还会 `ctx.provide('dsh-craft-anything-mode', …)` 登记一个只读描述（预设 id、12 个工具名、一句「不是沙箱」）。这不是装饰：**深锻合集（dsh-forge）用 `ctx.get('<包名>')` 判断产品是否可用**，不登记就会让它的 `forge action=products` 报 `false`——不是包没装，是没人应答。
 
 ## 包里有什么
 
@@ -281,7 +282,9 @@ craft-anything-cli mcp                                             # 给任何 M
 ## 它不是什么
 
 - 不是代码搬运工：不复制反编译结果改改变量名。
-- 不是沙箱：净室是行为约定，不是内核隔离；要硬隔离请配合更严格的权限预设。
+- **策略层不是沙箱**。`policy.js` 做的是**判定与阻断**：工具注册表、能力声明（READ/WRITE/EXECUTE…）、
+  写操作要求显式确认、写入边界只允许落在 `app/` 内。它拦得住越界调用，但**不提供**文件读写、
+  命令执行、网络的强制隔离——那仍由宿主与操作系统约束。真隔离要靠进程/容器，不由本插件提供。
 - 不是 DRM / 登录 / 反作弊的绕过工具。
 - 不替你决定风格：技术栈与「某项差异能否接受」永远由你拍板。
 

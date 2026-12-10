@@ -186,3 +186,34 @@ test('有 craft.json 时放行：evidence record 与 task transition', async () 
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+// ── 授权门：深度模式必须 authorize + reason ──────────────────
+
+test('craft_mode：深度模式的 authorize / reason 三道判定（工具层，不是只测 lockMode）', async () => {
+  const dir = await projectDir()
+  try {
+    const mode = tool('craft_mode')
+
+    const noAuth = await mode.execute({ action: 'lock', path: dir, mode: 'deep' })
+    assert.equal(noAuth.ok, false)
+    assert.equal(noAuth.reason_code, 'DEEP_REQUIRES_AUTHORIZATION')
+
+    const noReason = await mode.execute({ action: 'lock', path: dir, mode: 'deep', authorize: true })
+    assert.equal(noReason.ok, false)
+    assert.equal(noReason.reason_code, 'DEEP_REQUIRES_REASON')
+
+    const granted = await mode.execute({
+      action: 'lock',
+      path: dir,
+      mode: 'deep',
+      authorize: true,
+      reason: '测试授权：仅验证授权分支',
+      actor: 'gate-test',
+    })
+    assert.equal(granted.ok, true, JSON.stringify(granted))
+    assert.equal(granted.mode, 'deep')
+    assert.equal(granted.audit_written, true)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})

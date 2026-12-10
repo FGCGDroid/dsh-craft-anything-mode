@@ -1,3 +1,31 @@
+## 0.12.4 — 2026-12-10
+
+补三处「能用，但没人能证明它在」的缺口。
+
+### 新增
+
+- **登记 `dsh-craft-anything-mode` 服务**（`ctx.provide`）。
+  深锻合集（dsh-forge）用它自己的 `ctx.get('<包名>')` 判断产品是否可用，
+  而本包原先只注册工具、从不应答——于是 `forge action=products` 两个产品都报 `false`。
+  这不是包没装，是没人应答。现在登记一个只读描述（预设 id、12 个工具名、一句「不是沙箱」）；
+  登记失败只 warn，不影响工具注册。
+- **深度模式授权门的工具层测试**：`DEEP_REQUIRES_AUTHORIZATION` → `DEEP_REQUIRES_REASON` →
+  放行，三道判定都从 `craft_mode` 工具入口走一遍（此前只有 `lockMode` 单测）。
+
+### 文档
+
+- README「已知限制」把「策略层不是沙箱」说清：能判定与阻断，但不提供文件/网络/进程的强制隔离。
+
+### 说明
+
+- 本轮实机验证：深度模式三道判定已从真实工具调用走到 `ok: true, mode: deep`，
+  不再是「拒绝停在 PROJECT_MISSING」。
+- `forge action=products` 里 `dsh-rea-workbench` 一项仍为 `false`——那是另一个仓库的产品，
+  不归本包登记。
+
+### 测试
+
+- 合计 **207** 项通过。
 ## 0.12.3 — 2026-12-10
 
 把「先核对 root」从观测变成**写入门**：`project_found` 只是提示，调用方完全可以不理；

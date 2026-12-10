@@ -622,6 +622,25 @@ function withSessionRoot(definition, ctx) {
 }
 
 export function apply(ctx) {
+  // 对外登记服务：深锻合集（dsh-forge）用 `ctx.get('<包名>')` 探测产品能力
+  // （它自己的 patch 里 OPTIONAL_PRODUCTS = [dsh-rea-workbench, dsh-craft-anything-mode]）。
+  // 我们原先只注册工具、从不 provide，于是它的 `forge action=products` 永远报 false——
+  // 不是包没装，是没人应答。登记失败不影响本插件（工具照常注册）。
+  try {
+    ctx.provide?.(name, Object.freeze({
+      name,
+      presets: ['craft'],
+      tools: [
+        'craft_explore', 'craft_checkpoint', 'craft_run',
+        'craft_requirements', 'craft_spec', 'craft_plan', 'craft_edit',
+        'craft_test', 'craft_review', 'craft_evidence', 'craft_mode', 'craft_task',
+      ],
+      note: '净室复刻预设 + 12 个工具。策略层只做判定与阻断，不是沙箱：文件读写、命令执行、网络仍由宿主约束。',
+    }))
+  } catch (error) {
+    ctx.logger?.warn?.('%s: 服务登记失败（不影响工具）：%s', name, error instanceof Error ? error.message : String(error))
+  }
+
   // 一律经 wrapTool 过边界：剥 undefined / 保证 JSON 可序列化。
   // 少了这一层，带 undefined 的返回会被宿主整条丢弃（实测：craft_mode / craft_checkpoint / craft_task）。
   ctx.effect(() => ctx.tools.register(withSessionRoot(wrapTool(exploreToolDefinition()), ctx)))

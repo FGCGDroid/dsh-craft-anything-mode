@@ -40,10 +40,12 @@ test('每个定义形状同构且不暴露实现细节', () => {
 test('apply() 注册全部九个工具', () => {
   const tools = new Map()
   const disposers = []
+  let provided = null
   const ctx = {
     effect(fn) { const d = fn(); if (typeof d === 'function') disposers.push(d); return d },
     logger: { info() {}, warn() {}, error() {} },
     tools: { register(definition) { tools.set(definition.name, definition); return () => tools.delete(definition.name) } },
+    provide(serviceName, value) { provided = { serviceName, value } },
     get() { return undefined },
   }
 
@@ -52,6 +54,13 @@ test('apply() 注册全部九个工具', () => {
   const expected = ['craft_explore', 'craft_checkpoint', 'craft_run', ...buildEngineTools().map((d) => d.name)]
   assert.deepEqual([...tools.keys()].sort(), expected.sort(), `实际注册：${[...tools.keys()].join(', ')}`)
   assert.equal(disposers.length, expected.length, '每个工具都应有独立 disposer')
+
+  // 深锻合集用 ctx.get('<包名>') 探测产品能力；不 provide 就会报 products: false
+  assert.ok(provided, '必须登记 dsh-craft-anything-mode 服务')
+  assert.equal(provided.serviceName, 'dsh-craft-anything-mode')
+  assert.equal(provided.value.tools.length, expected.length)
+  assert.deepEqual(provided.value.presets, ['craft'])
+  assert.match(provided.value.note, /不是沙箱/)
 
   for (const dispose of disposers) dispose()
   assert.equal(tools.size, 0, 'disposer 应能撤销全部注册')
