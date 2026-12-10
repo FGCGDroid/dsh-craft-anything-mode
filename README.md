@@ -274,6 +274,7 @@ craft-anything-cli mcp                                             # 给任何 M
 
 ## Star 趋势
 
+
 <a href="https://www.star-history.com/?type=date&repos=FGCGDroid%2Fdsh-craft-anything-mode">
  <picture>
    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=FGCGDroid/dsh-craft-anything-mode&type=date&theme=dark&legend=top-left" />
