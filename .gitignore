@@ -3,6 +3,7 @@ node_modules/
 
 # build / scratch
 .build/
+.git.archived-*/
 .tmp/
 dist/
 *.tgz

@@ -186,17 +186,45 @@ target: dsh-craft-anything-mode
 
 续跑时它先读 `craft.json` + 最新 `checks/`，不会重新 Study。
 
+## 引擎工具
+
+0.4.0 起这包不再只是声明式预设：`index.js` 是 Host 插件半侧，注册 **12 个工具**，把技能里的门禁变成**可执行检查**。
+
+| 工具 | 作用 | 拒绝时 |
+|---|---|---|
+| `craft_requirements` | 需求结构化（目标/范围/输入/输出/环境/验收/歧义） | `open_questions` 非空 → 禁止继续 |
+| `craft_spec` | 十节规格校验 + 证据引用 + `[待确认]` 标记 | 缺节/占位/悬空 `ev-` 引用 |
+| `craft_plan` | 九字段、依赖成环、单步文件数 ≤5 | 成环、超预算、字段缺失 |
+| `craft_edit` | 改码前置：模式锁 → 策略 → 写边界 | 越界修改、缺 confirm |
+| `craft_test` | 只跑白名单内的测试命令 | 白名单外一律拒，**无 override** |
+| `craft_review` | 改后八问评审 | 缺输入给 `unknown`，不伪造通过 |
+| `craft_evidence` | 证据台账，只追加不覆盖 | 状态与字段硬约束 |
+| `craft_mode` | 净室/深层模式锁 + 审计 | 深层需 `authorize` + `reason` |
+| `craft_task` | 任务状态机（10 态迁移表） | 非法迁移直接拒 |
+| `craft_run` | 七阶段流水线总览：谁 blocked、下一步用哪个引擎 | 上游未完 → 下游 blocked |
+| `craft_explore` | 目录构成、入口候选、符号 | 只读 |
+| `craft_checkpoint` | git 检查点：HEAD/分支/变更/摘要 | 只读，不提交不改树 |
+
+**边界上做过三件事**（都是实测踩出来的）：
+
+- **剥 `undefined`**：工具返回里带 `undefined` 会被宿主判定 `value is not lossless JSON` 并丢弃整条结果，而磁盘副作用已经发生。现在所有结果统一过 `boundary.js`。
+- **兼容 BOM**：Windows 上 PowerShell / 记事本写出的 `craft.json`、`package.json` 常带 UTF-8 BOM，裸 `JSON.parse` 会失败并被误报成「文件不存在」。现在 strip BOM，并把 `missing` 与 `malformed` 分开报。
+- **自举 `craft.json`**：`craft_task action=project-init` 在 `craft.json` 缺失时直接创建，解开「锁模式要先有工程、建工程要先有 craft.json」的死循环。
+
 ## 包里有什么
 
-纯声明式 bundle：本包**自身不导出插件**（没有 `lib/`、没有 `index.js`），Loader 只把 `cordis.patch.yml` 当作一层 patch，插入一个 `preset-craft` 声明行。运行时唯一的内联代码是 2 条 `!!js` 目录解析表达式。
+声明式 preset + 一个 Host 插件半侧：`cordis.patch.yml` 插入两行（`preset-craft` 与 `craft-gate`），`index.js` 提供工具。
 
 | 文件 | 内容 |
 |---|---|
-| `cordis.patch.yml` | `preset-craft` 声明行：人设 + 工具行 + 技能根 |
-| `skills/craft-anything/SKILL.md` | 开工顺序、硬门禁、观测矩阵、证据格式、规格模板、检查协议、CLI 桥接、反模式 |
+| `cordis.patch.yml` | `preset-craft` 声明行（人设 + 工具行 + 技能根）与 `craft-gate` 插件行 |
+| `index.js` + 12 个模块 | Host 插件：九引擎、流水线、策略、模式锁、证据、检查点 |
+| `boundary.js` | 工具边界：剥 undefined、BOM-safe JSON、`wrapTool` |
+| `skills/craft-anything/SKILL.md` | 开工顺序、硬门禁、观测矩阵、证据格式、十节规格模板、检查协议 |
 | `locale/*.json` | Plugins 面板读的标题 / 描述 / 详情页路径 |
 | `docs/` | 详情页文档、640×300 功能图、操作演示 GIF |
 | `icon.svg` | 36×36 自包含图标 |
+| `test/` | 176 项测试（`npm test`），含边界回归 |
 | `tools/` | 离线校验：契约、详情面、打包内容 |
 
 ## 校验

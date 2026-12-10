@@ -1,14 +1,29 @@
 {
   "name": "dsh-craft-anything-mode",
-  "version": "0.3.3",
+  "version": "0.11.1",
   "description": "DSH 复刻模式（Craft Anything）：把 storytold/craft-anything 的 Study → Build → Check → Ready 净室复刻闭环做成一档可选预设，带证据记录、量化检查项、硬门禁与项目状态目录",
   "license": "MIT",
   "author": "FGCGDroid",
   "type": "module",
   "exports": {
+    ".": "./index.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./explore": "./explore.js",
+    "./checkpoint": "./checkpoint.js",
+    "./requirements": "./requirements.js",
+    "./spec": "./spec.js",
+    "./plan": "./plan.js",
+    "./edit": "./edit.js",
+    "./runner": "./runner.js",
+    "./review": "./review.js",
+    "./tools": "./tools.js",
+    "./stages": "./stages.js",
+    "./evidence": "./evidence.js",
+    "./policy": "./policy.js",
+    "./scope": "./scope.js",
+    "./project": "./project.js"
   },
   "repository": {
     "type": "git",
@@ -19,6 +34,7 @@
     "url": "https://github.com/FGCGDroid/dsh-craft-anything-mode/issues"
   },
   "files": [
+    "index.js",
     "cordis.patch.yml",
     "skills",
     "tools",
@@ -27,9 +43,24 @@
     "icon.svg",
     "README.md",
     "CHANGELOG.md",
-    "LICENSE"
+    "LICENSE",
+    "explore.js",
+    "checkpoint.js",
+    "requirements.js",
+    "spec.js",
+    "plan.js",
+    "edit.js",
+    "runner.js",
+    "review.js",
+    "tools.js",
+    "stages.js",
+    "evidence.js",
+    "policy.js",
+    "scope.js",
+    "project.js"
   ],
   "scripts": {
+    "test": "node --test --test-isolation=none test/explore.test.mjs test/requirements.test.mjs test/spec-edit.test.mjs test/runner-review.test.mjs test/tools.test.mjs test/governance.test.mjs test/stages.test.mjs test/pipeline.test.mjs test/deps-advance.test.mjs test/task.test.mjs test/boundary.test.mjs",
     "validate": "node tools/validate.cjs",
     "verify:pack": "node tools/verify-pack.cjs",
     "build:tgz": "node -e \"require('node:fs').mkdirSync('dist',{recursive:true})\" && npm pack --pack-destination dist",

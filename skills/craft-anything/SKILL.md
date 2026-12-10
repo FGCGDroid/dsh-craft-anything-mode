@@ -14,12 +14,16 @@ description: Use in 复刻模式 when replicating a website, desktop app, mobile
 
 ## 0. 开工顺序（不要打乱）
 
-1. 读 `craft.json`；不存在就新建项目目录（见 §6）。明确：目标是什么、要造什么、用什么栈。
-2. **确认模式**：净室（默认）还是深层。写进 `craft.json.mode`。
-3. 建 todo：`study` / `spec` / `build` / `check` / `converge`，各拆到可核对的程度。
-4. 跑 Study，产出 `capture/` + `investigation/`。
-5. 写行为规格 `spec.md`（§3），**给用户看一眼再动手**（除非他已经说"直接做"）。
-6. Build → Check → 收差，循环到 §5 的停止条件。
+1. 读 `craft.json`；不存在就新建（`craft_task action=project-init` 会自举创建）。明确：目标是什么、要造什么、用什么栈。
+2. **确认模式**：净室（默认）还是深层。用 `craft_mode action=lock` 写进 `craft.json.mode` 并留审计。
+3. **先问流水线**：`craft_run action=status` 看七个阶段谁 blocked、next 指向哪个引擎，按它的顺序走，不要跳步。
+4. 建 todo：`study` / `spec` / `build` / `check` / `converge`，各拆到可核对的程度。
+5. 跑 Study，产出 `capture/` + `investigation/`（`craft_explore` 先摸清结构，`craft_evidence` 落证据）。
+6. 写行为规格 `spec.md`（§3），用 `craft_spec action=validate` 过一遍，**给用户看一眼再动手**。
+7. 拆计划：`craft_plan action=check` 校验九字段与拓扑序；改码前 `craft_edit action=preflight`。
+8. Build → Check（`craft_test` / `craft_review`）→ 收敛（`craft_checkpoint`），循环到 §5 的停止条件。
+
+九个引擎各管一段：`craft_requirements` → `craft_spec` → `craft_plan` → `craft_edit` → `craft_test` → `craft_review`，加上 `craft_evidence`（证据）、`craft_mode`（模式锁）、`craft_task`（状态机）。**工具说不行，就是不行；别用文字绕过。**
 
 没有任何一步能靠"我看过类似的"跳过。
 
@@ -85,30 +89,47 @@ description: Use in 复刻模式 when replicating a website, desktop app, mobile
 
 `spec.md` —— 描述**它做什么**，不描述**它的代码长什么样**。这是净室模式唯一被允许带进 Build 的东西。
 
+十节结构由 `craft_spec action=validate` 强校验：**十节齐备、每节都有实质内容、正文至少引用 1 条 `ev-…`、未证实结论必须标 `[待确认]`**。少一节、只有注释占位、或引用不存在的证据 id，都会被拒。
+
 ```markdown
 # 行为规格：<目标名>
 
-## 范围
-复刻什么、不复制什么（明确列出：logo/照片/文案一律不复刻，除非已获授权）
+## 项目目标
+<一句话：复刻哪个目标、给谁用、为什么>
 
-## 页面/场景清单
-| # | 场景 | 进入方式 | 可见元素 | 交互 | 状态 |
-|---|---|---|---|---|---|
+## 功能清单
+| # | 场景 | 进入方式 | 可见元素 | 交互 | 状态 | 证据 |
+|---|---|---|---|---|---|---|
 
-## 布局与视觉常量
-| 属性 | 手机(390) | 平板(768) | 桌面(1440) | 证据 |
-|---|---|---|---|---|
-| 容器最大宽 | | | | ev-00xx |
+## 非功能需求
+- 响应式断点 / 性能 / 可访问性 / 兼容性（带数值）
 
-## 行为规则
-- 规则：<条件> → <结果>（证据：ev-00xx）
+## 架构设计
+- 技术栈与选型理由；模块边界；与目标结构的对应关系
 
-## 明确不复刻
-- <项> —— 原因：<版权/不在范围/无法观测>
+## 数据结构
+- 状态字段、存储位置、生命周期
 
-## 未解项
-- <unknown> —— 影响：<会不会挡住房 Build>
+## 接口设计
+- 内部模块接口；站点若有可见请求，写清其形状（不猜内部实现）
+
+## 安全要求
+- 输入校验、权限边界、明确不复刻的内容（logo / 照片 / 成段文案）
+
+## 测试要求
+- 三档屏宽检查；关键交互的验收步骤
+
+## 验收标准
+- `high` / `medium` 未吻合项为 0；剩余 `low` 项逐条列出
+
+## 风险和限制
+- 未解项与未验证项，一律标 `[待确认]`，并写清观测手段的盲区
+
+## 证据索引
+- ev-0001 … ev-00xx —— 每条对应 capture/ 里的哪份原始记录
 ```
+
+**净室边界仍然生效**：规格只写行为与可见事实，不写「我从反编译里看到它怎么实现的」。
 
 ---
 

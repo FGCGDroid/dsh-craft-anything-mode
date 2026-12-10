@@ -1,6 +1,272 @@
+## 0.11.1 — 2026-12-10
+
+修七处「测试全绿但接口不可用」的问题。全部先复现、后修，并补了边界回归测试。
+
+### 修复
+
+- **三个工具在成功路径上被宿主丢弃（P0）**：`craft_mode`、`craft_checkpoint`、`craft_task` 的返回对象里带
+  `undefined`（`note` / `label` / `last_status`），宿主判定 `value is not lossless JSON` 后**整条结果丢弃**，
+  而磁盘副作用已发生——调用方看到失败、实际已生效。
+  修法：新增 `boundary.js`，所有工具结果统一过 `wrapTool` 剥 `undefined`；三处源头同时改成显式 `null` / 省略键。
+- **`npm run validate` 自检为红**：断言写死「必须恰好 1 行 insert」，而 0.11.0 的 patch 有
+  `preset-craft` + `craft-gate` 两行。改为「至少一行、id 唯一、每行有 name」，并校验 Host 行对应的
+  `index.js` 确实导出 `apply`。
+- **UTF-8 BOM 被误报成「文件不存在」**（P1）：`craft.json` / `package.json` 带 BOM 时 `JSON.parse` 抛错被吞，
+  提示"先建立工程"。新增 `readJsonFile`：strip BOM，并把 `missing` / `malformed` / `unreadable` 分开报，
+  `craft_mode` 现在给 `PROJECT_MALFORMED`。
+- **`craft.json` 无法自举**（P2）：`craft_task action=project-init` 改为在文件缺失时直接创建，
+  解开「锁模式要先有工程、建工程要先有 craft.json」的死循环。
+- **`craft_review` 自相矛盾**（P2）：5 项通过 + 3 项 unknown 时仍输出「八问全部通过」。现在有 unknown 就明确说
+  "不能据此宣称通过"。
+- **`craft_evidence` 静默丢字段**（P2）：`environment.viewport` 被丢弃。现在保留调用方给的其它环境字段。
+- **`craft_spec validate` 只能校验 cwd**（P1）：代码读 `args.path`，但 schema 里根本没有 `path`
+  （`additionalProperties: false`），于是永远拿宿主 cwd 的 `investigation/evidence.jsonl` 比对——
+  "引用不存在的证据" 会把正常规格判死。schema 补上 `path` / `requireEvidence` / `requireUnverifiedMark`；
+  `craft_task status` 在保留 `last_status`（按 task_id 的分布表）之外，补 `latest_status` / `latest_task_id`（最近一次迁移，string|null）。
+
+### 文档
+
+- `SKILL.md §3` 换成与 `craft_spec` 一致的**十节模板**（原来六节，零重叠，照技能写的规格 100% 过不了校验）；
+  `§0` 开工顺序改为先问 `craft_run`、并点出九个引擎的分工。
+- 人设新增「引擎工具」一节：九个引擎的职责与"工具的拒绝就是结论"。
+- README 新增「引擎工具」表与三项边界说明；「包里有什么」更新为插件 + 双行 patch。
+
+### 测试
+
+- 新增 `test/boundary.test.mjs`（13 项）：BOM、missing/malformed 区分、`toJsonSafe`、`wrapTool`、
+  `craft_mode lock` 成功返回值可无损序列化、project-init 自举。
+- craft 合计 **181** 项，全绿。
+## 0.11.0 — 2026-12-10
+
+按 V2.0 规格继续补 P0：规格关联证据（CRAFT-F-002）与任务状态机（§4.1 / §5.1）。
+
+### 新增
+
+- **`craft_spec` 现在默认要求关联证据**（CRAFT-F-002）
+  - 规格正文必须含至少 1 条 `ev-…` 引用；有失效引用（引用了不存在的证据 id）直接拒绝
+  - 必须出现未证实标记（`[待确认]` / `待确认` / `未验证` / `[未解]`）
+  - 模板新增「证据索引」小节与"未证实项一律标注待确认"提示
+  - `action=validate` 会读工程里的 `investigation/evidence.jsonl` 做真实比对
+- **`project.js` + `craft_task`**（§4.1 任务状态机 / §5.1 实体）
+  - 10 个状态、迁移表严格按规格；非法迁移（跳步、终态后迁移）直接拒绝
+  - Project 实体写入 `craft.json.project`（幂等：已有则拒绝覆盖）
+  - 每次迁移追加 `audit/tasks.jsonl`；**审计写不进去就算迁移失败**，不留无记录的状态变化
+  - `planHash()` 用于 `task.plan_hash`
+  - 工具只记录状态，**不执行任务**
+
+### 修复
+
+- `spec.js` 里的证据正则曾被注入脚本的转义层破坏（`\b` 变成 0x08 退格符），
+  导致证据引用永远识别不到、`validateSpec` 误报"没有证据引用"。
+  已用 `String.raw` 重建该行并加测试锁定。
+
+### 测试
+
+新增 `test/task.test.mjs`（14 项）与 spec 证据校验 3 项。craft 合计 **168** 项，全仓 **210** 项。
+## 0.10.0 — 2026-12-10
+
+按 `DSH_Ecosystem_V2_Comprehensive_Technical_Specifi.docx` 的 **P0** 要求补齐四项治理能力。
+
+### 新增
+
+- **`evidence.js` + `craft_evidence`**（规格 §5.2/§5.3、CRAFT-F-001）
+  证据契约：`schema_version`、`source`、`claim`、`status`、`timestamp`、`environment`、`limitations`、
+  `location`、`integrity`（记录自身 SHA-256）。
+  状态只有 `OBSERVED / DERIVED / INFERRED / UNKNOWN`，且分状态强约束：
+  OBSERVED 必须有原始记录；DERIVED 必须给父证据与推导；INFERRED 必须给依据+替代解释+验证建议；
+  UNKNOWN 必须说明缺什么。**只追加不覆盖**；状态升级必须带 `actor` 与 `reason`。
+- **`policy.js` + 策略判定**（规格 §6.3/§6.4、REA-F-005 同源要求）
+  显式工具注册表（**未登记即拒绝**）+ 能力声明（READ/WRITE/EXECUTE/NETWORK/SYSTEM）+
+  失败关闭（异常 → DENY，绝不降级为允许）+ 写操作 `REQUIRE_APPROVAL`（不是允许）+
+  真实路径边界校验（解析符号链接）。
+- **`scope.js` + `craft_mode`**（规格 CRAFT-F-003）
+  动工前把 `clean-room` / `deep` 写进 `craft.json` 并追加 `audit/policy.jsonl` 审计；
+  深度模式必须 `authorize:true` + `reason`；模式已锁后改模式要 `relock:true`。
+- **构建隔离**（规格 CRAFT-F-004）
+  `craft_edit` 写操作只允许落在 `buildDir`（默认 `app/`）内；
+  `target/ inputs/ capture/ samples/` 一律拒写；净室下读取这些目录也被拒。
+
+### 变更
+
+- `craft_edit` 的 `preflight` 现在依次过：模式锁 → 策略（写操作需 `confirm:true`）→ 写边界 → 读边界 → 内容摘要。
+- `craft_test` 的 `run` 先过策略判定（`EXECUTE`），拒绝时不执行。
+- 工具数 **9 → 11**（新增 `craft_evidence`、`craft_mode`）。
+
+### 明确没做（按规格优先级）
+
+- CRAFT-F-005 Playwright 采集、F-006 视觉差异、F-009 项目模板、F-010 分享报告：均为 P1/P2，
+  当前无浏览器/脱敏管线，**未实现也不宣称支持**。
+- 这些约束**不是操作系统沙箱**：模型若绕开本插件直接用 fs 工具写文件，本层拦不住。规格 §6.1 已说明
+  沙箱必须由 OS/容器实施，本模块不冒充。
+
+### 测试
+
+新增 `test/governance.test.mjs`（27 项）。craft 合计 **151** 项，全仓 **193** 项。
+## 0.9.0 — 2026-12-10
+
+### 移除
+
+- **`craft_gate` 工具已删除。** 它的 G1–G5 判定引擎在 `@local/dsh-sie-core` 里，
+  而用户要求把 `sie-*` 四个库整体移除（不进仓库、不进 profile）。
+- 随之失效的能力：**净室边界的工具层强制（G4）**。现在只剩人设约束与
+  `spec.md` 的「明确不复刻」一节。这一点在 README 与 `craft_run` 的阶段说明里都写明了，
+  没有静默降级。
+- `readProject()` 等解析函数保留：`craft_run` 仍靠它读工程事实。
+
+### 变更
+
+- `craft_run` 的「收敛」阶段不再要求门禁结论：改为以 `craft_checkpoint` 的检查点与
+  测试结论为准；如外部另有门禁结论，可用 `gate` 参数传入（可选）。
+- 工具数 **10 → 9**。
+
+## 0.8.0 — 2026-12-10
+
+### 新增
+
+- **依赖关系识别**（补齐 §32 最后一项能力）：`indexDependencies()` +
+  `craft_explore { withDependencies: true }`。
+  识别内部 import 边、外部包（含 `@scope/pkg` 归并）、Node 内建模块、动态 import 字面量，
+  并**检出循环依赖**。
+  - **明确标注 `confidence: 'low'`**：正则级方案，不是 AST；注释里出现 `require('x')` 会误报，
+    动态加载不进图。`method` 字段直接写清这一点
+  - 内部路径解析不到时标 `unresolved` + `resolved: false`，**不猜**
+  - 支持 TS 习惯：`import './b.js'` 可解析到 `b.ts`
+- **阶段写回**：`craft_run { action: "advance", stage, confirmWrite: true }`
+  - **必须显式 `confirmWrite`**，否则只读不写
+  - **不许跳步**：目标阶段之前的阶段未完成时拒绝，并列出卡在哪
+  - 只改 `craft.json.stage`，其它字段原样保留（有测试逐字段核对）
+
+### 修复
+
+- `indexDependencies(root, files)` 的 `files` 缺参时直接崩（`files.map` is not a function）；
+  改为安全返回空图。
+- `craft_run advance` 用了 `writeFile` 但 `index.js` 没导入它（运行期才暴露），已补。
+
+### 测试
+
+新增 `test/deps-advance.test.mjs`（15 项）。craft 共 **143** 项。
+
+## 0.7.0 — 2026-12-10
+
+### 新增
+
+- **`stages.js` + `craft_run`**：八引擎串联的**只读**流水线状态机。
+  按顺序评估七个阶段（需求 → 规格 → 计划 → 取证 → 构建 → 检查 → 收敛），
+  给出每阶段 `done / ready / blocked`、缺什么、以及下一步该用哪个引擎。
+  - 阶段完成与否**看盘上事实**（`spec.md` / `capture/` / `evidence.jsonl` / `app/`），
+    不看调用方声称
+  - **严格顺序**：上游未完成时下游一律 `blocked`（不允许跳步）
+  - **纯只读**：不写 `craft.json`、不改任何工程文件（有测试断言目录不变）
+- 新增测试 `test/stages.test.mjs`（17 项）与 `test/pipeline.test.mjs`（6 项）
+
+### 修复
+
+- 级联逻辑里误用 `item.title`（该对象没有 title 字段），导致阻断原因显示
+  `需要先完成「undefined」`。改为从 `STAGES` 查标题。
+
+### 已知边界
+
+- 流水线**不会自己推进**：它告诉你下一步该做什么，执行仍由模型按结论完成。
+  把阶段写回 `craft.json.stage` 需要显式确认，本轮未实现自动写。
+
+## 0.6.0 — 2026-12-10
+
+### 新增（第七章八引擎补齐）
+
+- **§29 `requirements.js` + `craft_requirements`**：结构化需求校验。
+  `open_questions` 非空即 `needs_clarification` 且**禁止继续**；`scope.exclude`
+  必须显式声明（防擅自扩大范围）。
+- **§30 `spec.js` + `craft_spec`**：十节规格模板生成与校验。
+  `<!-- 待补充 -->` 占位**不算写**；`action=write` 必须显式 `confirmWrite:true`。
+- **§31 `plan.js` + `craft_plan`**：步骤九字段校验、依赖合法性、**成环拒绝给顺序**、
+  单步输出文件数上限（默认 5）落实"任务小型化"。
+- **§33 `edit.js` + `craft_edit`**：改码前置闸门（**必须有检查点**）+ 事后核对
+  （**越界变更判 fail**），落实"不覆盖用户未授权的修改"。
+- **§34 `runner.js` + `craft_test`**：白名单 + shell 元字符双重闸门，
+  **白名单外一律拒绝且无 override**；`action=detect` 只读识别项目脚本。
+- **§35 `review.js` + `craft_review`**：文档八问逐项判定；缺输入给 `unknown`
+  并明确"unknown 不等于没问题"。
+- `tools.js`：六个新工具定义（与 `rea_workbench` 同构），`index.js` 统一注册九个工具。
+- 新增测试文件 4 个（requirements / spec-edit / runner-review / tools），craft 测试总数 **105**。
+
+### 修复
+
+- `craft_plan` / `craft_spec action=validate` 的 `ok` 语义统一为"校验是否合格"
+  （原先 `{ ok: true, ...result }` 会被结果的 `ok` 覆盖，造成同一字段两种含义）。
+- `preflight` 的行数统计把结尾换行算成额外一行，已修正。
+
+### 文档
+
+- 重写 `docs/implementation/CRAFT_ENGINE_AUDIT.md`：八引擎全部 ✅，
+  并单列"仍然诚实标注的空白"（依赖关系识别、语义理解、真正的编辑器、自动串联）。
+
+## 0.5.0 — 2026-12-10
+
+### 新增
+
+- **`explore.js` + `craft_explore`**（V2 §32 Repository Explorer）：
+  目录构成、文件类型分布、入口/测试/配置识别、可选代码符号提取。
+  默认排除依赖/构建/缓存目录**以及 `.ssh`/`.aws`/`.gnupg` 等凭据目录**（文档要求），
+  排除项可追加；不跟随符号链接；文件数/单文件/深度三重上限。
+- **`checkpoint.js` + `craft_checkpoint`**（V2 §36 Checkpoint Manager）：
+  记录 HEAD/分支/工作树状态与摘要，比较两个检查点给出 added/removed/modified 与恢复说明。
+  **子命令白名单只含只读命令**，`reset/checkout/clean/stash/push/commit/add` 等
+  根本不在白名单，调用即抛错。
+- `test/explore.test.mjs`（17 项）。
+
+### 修复
+
+- 符号提取原先只扫 `kind === 'code'`，**漏掉所有入口文件**（`index.js`/`main.ts`）——
+  而入口恰恰最该看。已改为同时扫 `entry`。
+- `checkpoint.record()` 原用 `.catch(() => '')` 吞掉所有失败，
+  导致 git 完全不可用（EPERM / 未安装）时**仍报成功**。已改为只容忍"仓库未提交"这类
+  预期内失败，环境级错误必须冒泡。
+
+### 文档
+
+- 新增 `docs/implementation/CRAFT_ENGINE_AUDIT.md`：把 V2 第七章八个引擎逐条对齐
+  "文档承诺 vs 真实实现"，明确标出 6 个仍是流程文字或空白。
+
 # 变更日志
 
 本文件记录本预设的行为变更。版本号遵循 semver：`preset` 的行为约定变更是 `minor`，纯文档/注释/校验脚本变更是 `patch`。
+
+## 0.4.0 — 2026-12-10
+
+### 新增
+
+- **`index.js`（Host 插件半侧）+ `craft_gate` 工具**：把技能 `§0.1` 的 G1–G5
+  从**文本门禁**变成**可执行检查**。读工程目录（`craft.json` / `spec.md` /
+  `capture/` / `investigation/evidence.jsonl` / `checks/round-*.json`），
+  装配成 `@local/dsh-sie-core` 的 project 形状，交给 core 的 `DEFAULT_GATES` 判定。
+  纯只读，不写任何文件。
+- `test/gate.test.mjs`（19 项）：解析器的真实形状兼容、判不了的部分进 `not_decidable`、
+  core 缺失时给可操作报错而不拖挂预设。
+
+### 变更
+
+- `cordis.patch.yml` 新增 `craft-gate` 行；头部注释更正——本包**不再是纯声明式**。
+- `package.json` 增加 `exports["."]`、`files` 收录 `index.js`、新增 `npm test`。
+- 版本号 `0.3.3` → `0.4.0`。
+
+### 依赖
+
+- `inject = ['tools']`（**必需**：注册工具必须声明该服务，否则报
+  `cannot get property "tools" without inject`）。
+- **可选**依赖 `dshSieCore`（通过 `ctx.get` 惰性取，**不进 inject**）。取不到时
+  `craft_gate` 会明确报错并给出安装指引；**不影响预设单独挂载**。
+  这两件事必须区分：`inject` 是"缺了就别挂"，可选依赖是"缺了降级"。
+
+### 兼容真实的判定词表
+
+按实测（`复刻模式使用/procreate/checks/round-*.json`）适配：
+
+- 通过：`pass` / `pass_after_fix` / `pass_with_note` / `pass_with_residual` /
+  `pass_layout_partial_mapping`（即以 `pass` 开头）/ `equivalent`
+- 不通过：`mismatch` / `partial` / `placeholder` / `skipped` …
+- **无法解释的词不猜**，返回 `undefined`，由门禁把该条报出来
+
+同时修正 `sie-core` 的 G5：只在**带数值**时要求单位（布尔/定性检查本就没有单位）。
 
 ## 0.3.3 — 2026-12-09
 

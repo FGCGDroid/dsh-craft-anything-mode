@@ -119,12 +119,37 @@ if (!Array.isArray(doc)) {
 ok(`top level array, ${doc.length} patch entr(ies)`);
 
 const inserted = doc.flatMap((e) => (e && e.insert) || []);
-if (inserted.length !== 1) bad(`expected exactly 1 inserted row, got ${inserted.length}`);
-const row = inserted[0] || {};
-if (row.id !== 'preset-craft') bad(`row id is ${row.id}, expected preset-craft`);
+// 0.11 起一个 bundle 可以插入多行：preset 声明行 + Host 插件行（craft-gate）。
+// 断言改成「至少一行、id 唯一、每行都有 name」，而不是写死行数。
+if (inserted.length === 0) bad('no inserted rows');
+else ok(`${inserted.length} inserted row(s)`);
+
+const rowIds = new Set();
+for (const r of inserted) {
+  if (!r || typeof r !== 'object') {
+    bad('inserted row is not a mapping');
+    continue;
+  }
+  if (typeof r.id !== 'string' || r.id.trim() === '') bad(`inserted row without id (name=${JSON.stringify(r.name)})`);
+  else if (rowIds.has(r.id)) bad(`duplicate inserted row id: ${r.id}`);
+  else rowIds.add(r.id);
+  if (typeof r.name !== 'string' || r.name.trim() === '') bad(`inserted row ${r.id} has no name`);
+}
+
+const row = inserted.find((r) => r && r.id === 'preset-craft') || {};
+if (row.id !== 'preset-craft') bad('no inserted row with id preset-craft');
 else ok('loader row id = preset-craft');
 if (row.name !== '@deepseek-ai/dsh-agent-preset') bad(`row name is ${row.name}`);
 else ok('loader row name = @deepseek-ai/dsh-agent-preset');
+
+// Host 插件行（name 指向本包自己）必须真的有一个能 apply 的入口。
+const hostRow = inserted.find((r) => r && r.name === 'dsh-craft-anything-mode');
+if (hostRow) {
+  if (!exists('index.js')) bad('host row present but index.js missing');
+  else if (!/export\s+(function\s+apply|default\s*\{)/.test(readText('index.js'))) {
+    bad('index.js has no apply/default export for the host row');
+  } else ok('host row has an index.js entry');
+}
 
 // Every `!!js` scalar must at least be a syntactically valid expression: the
 // Loader compiles it at activation, and a syntax error aborts the whole mount.
