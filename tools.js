@@ -18,6 +18,7 @@ import { validatePlan } from './plan.js'
 import { collectFileNames, preflight, verify } from './edit.js'
 import { detectScripts, runTests } from './runner.js'
 import { review } from './review.js'
+import { resolveRoot } from './root.js'
 
 const render = (_args, value) => [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }]
 
@@ -41,7 +42,7 @@ export function requirementsTool() {
       additionalProperties: false,
     },
     output: baseOutput,
-    async execute(args) {
+    async execute(args, context) {
       if (args?.action !== 'check') return { ok: false, error: `未知 action：${JSON.stringify(args?.action)}` }
       const result = validateRequirements(args?.requirements)
       return { ok: result.ok, ...result, rules: { required: ['goal', 'scope', 'inputs', 'outputs', 'environment', 'acceptance', 'open_questions'] } }
@@ -73,7 +74,7 @@ export function specTool() {
       additionalProperties: false,
     },
     output: baseOutput,
-    async execute(args) {
+    async execute(args, context) {
       const action = typeof args?.action === 'string' ? args.action : ''
 
       if (action === 'template') {
@@ -83,7 +84,9 @@ export function specTool() {
 
       if (action === 'validate') {
         // CRAFT-F-002：默认要求关联证据，并用真实证据集合判失效引用
-        const loaded = await loadEvidence(resolve(typeof args?.path === 'string' && args.path.trim() !== '' ? args.path : '.'))
+        const rootVerdict = resolveRoot(args, context)
+        if (!rootVerdict.ok) return rootVerdict
+        const loaded = await loadEvidence(rootVerdict.root)
         const evidenceIds = loaded.records.map((record) => record.id)
         return {
           evidence_known: evidenceIds.length,
@@ -137,7 +140,7 @@ export function planTool() {
       additionalProperties: false,
     },
     output: baseOutput,
-    async execute(args) {
+    async execute(args, context) {
       if (args?.action !== 'check') return { ok: false, error: `未知 action：${JSON.stringify(args?.action)}` }
       const limits = Number.isInteger(args?.maxFilesPerStep) ? { maxFilesPerStep: args.maxFilesPerStep } : {}
       // ok 表示"这份计划合格"，与 craft_requirements 的语义保持一致
@@ -169,9 +172,11 @@ export function editTool() {
       additionalProperties: false,
     },
     output: baseOutput,
-    async execute(args) {
+    async execute(args, context) {
       const action = typeof args?.action === 'string' ? args.action : ''
-      const root = resolve(typeof args?.path === 'string' && args.path.trim() !== '' ? args.path : '.')
+      const rootVerdict = resolveRoot(args, context)
+      if (!rootVerdict.ok) return rootVerdict
+      const root = rootVerdict.root
 
       if (action === 'preflight') {
         const targets = Array.isArray(args?.targets) ? args.targets : []
@@ -254,9 +259,11 @@ export function testTool() {
       additionalProperties: false,
     },
     output: baseOutput,
-    async execute(args) {
+    async execute(args, context) {
       const action = typeof args?.action === 'string' ? args.action : ''
-      const root = resolve(typeof args?.path === 'string' && args.path.trim() !== '' ? args.path : '.')
+      const rootVerdict = resolveRoot(args, context)
+      if (!rootVerdict.ok) return rootVerdict
+      const root = rootVerdict.root
 
       if (action === 'detect') {
         const detection = await detectScripts(root)
@@ -306,8 +313,10 @@ export function reviewTool() {
       additionalProperties: false,
     },
     output: baseOutput,
-    async execute(args) {
-      const root = resolve(typeof args?.path === 'string' && args.path.trim() !== '' ? args.path : '.')
+    async execute(args, context) {
+      const rootVerdict = resolveRoot(args, context)
+      if (!rootVerdict.ok) return rootVerdict
+      const root = rootVerdict.root
       const result = await review(root, {
         changed: Array.isArray(args?.changed) ? args.changed : [],
         declaredTargets: Array.isArray(args?.declaredTargets) ? args.declaredTargets : undefined,
@@ -344,8 +353,10 @@ export function evidenceTool() {
       additionalProperties: false,
     },
     output: baseOutput,
-    async execute(args) {
-      const root = resolve(typeof args?.path === 'string' && args.path.trim() !== '' ? args.path : '.')
+    async execute(args, context) {
+      const rootVerdict = resolveRoot(args, context)
+      if (!rootVerdict.ok) return rootVerdict
+      const root = rootVerdict.root
       const action = typeof args?.action === 'string' ? args.action : ''
 
       if (action === 'list') {
@@ -384,8 +395,10 @@ export function modeTool() {
       additionalProperties: false,
     },
     output: baseOutput,
-    async execute(args) {
-      const root = resolve(typeof args?.path === 'string' && args.path.trim() !== '' ? args.path : '.')
+    async execute(args, context) {
+      const rootVerdict = resolveRoot(args, context)
+      if (!rootVerdict.ok) return rootVerdict
+      const root = rootVerdict.root
       const action = typeof args?.action === 'string' ? args.action : ''
 
       if (action === 'status') {
@@ -432,8 +445,10 @@ export function taskTool() {
       additionalProperties: false,
     },
     output: baseOutput,
-    async execute(args) {
-      const root = resolve(typeof args?.path === 'string' && args.path.trim() !== '' ? args.path : '.')
+    async execute(args, context) {
+      const rootVerdict = resolveRoot(args, context)
+      if (!rootVerdict.ok) return rootVerdict
+      const root = rootVerdict.root
       const action = typeof args?.action === 'string' ? args.action : ''
 
       if (action === 'project-init') {

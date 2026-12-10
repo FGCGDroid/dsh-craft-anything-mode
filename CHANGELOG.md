@@ -1,3 +1,31 @@
+## 0.12.0 — 2026-12-10
+
+### 修复
+
+- **工程根目录不再回退到 `process.cwd()`**（此前所有工具都这么干）
+  - 症状：不给 `path` 调用时，`craft_run` 报 `root = C:\Users\<用户>\.dsh\profiles\desktop`，
+    阶段全 blocked；`craft_test action=detect` 读的是 profile 的 package.json；
+    `craft_mode` / `craft_task` 可能在 profile 里建 craft.json。
+  - 根因：`resolve(args?.path ?? '.')` 等于**宿主进程启动时的 cwd**，
+    而会话工作目录是另一个概念，两者无关。
+  - 新顺序：`args.path` → 宿主 context 的工作目录（候选字段探测）→ **拒绝**
+    （不再静默读错目录）。
+  - 返回里带 `root_source`（`arg:path` / `context:cwd` 等），可核对结论来自哪条规则。
+
+### 新增
+
+- `root.js`：`resolveRoot(args, context)`、`describeContext(context)`、`directoryExists()`
+- `test/root.test.mjs`（11 项）：显式 path 优先、context 候选探测、嵌套 `session.cwd`、
+  无线索必须拒绝、相对 path 归一、诊断函数
+
+### 变更
+
+- 11 处 root 兜底全部替换；9 个工具的 `execute(args)` → `execute(args, context)`
+- `test/explore.test.mjs` / `test/tools.test.mjs`：受影响用例补显式 `path`
+  （它们原本依赖 cwd 兜底）
+
+测试：192 项通过（原 181 + 11）。
+
 ## 0.11.1 — 2026-12-10
 
 修七处「测试全绿但接口不可用」的问题。全部先复现、后修，并补了边界回归测试。

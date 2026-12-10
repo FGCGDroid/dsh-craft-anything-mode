@@ -125,7 +125,7 @@ test('craft_spec write：没有 confirmWrite 不落盘', async () => {
 
 test('craft_test：立刻拒绝白名单外命令，不执行', async () => {
   const definition = buildEngineTools().find((d) => d.name === 'craft_test')
-  const result = await definition.execute({ action: 'run', command: 'curl http://evil' })
+  const result = await definition.execute({ action: 'run', command: 'curl http://evil', path: process.cwd() })
   assert.equal(result.ok, false)
   assert.equal(result.refused, true)
   assert.match(result.reason, /不在白名单内/)
@@ -148,7 +148,7 @@ test('craft_test detect：读 package.json 识别脚本', async () => {
 
 test('craft_edit verify：缺 ticket 被拒', async () => {
   const definition = buildEngineTools().find((d) => d.name === 'craft_edit')
-  const result = await definition.execute({ action: 'verify' })
+  const result = await definition.execute({ action: 'verify', path: process.cwd() })
   assert.equal(result.ok, false)
   assert.match(result.errors[0], /ticket/)
 })
@@ -173,7 +173,7 @@ test('未知 action 统一报错（仅对带 action 参数的工具）', async (
   assert.ok(withAction.length >= 4, `带 action 的工具应有多个，实际 ${withAction.length}`)
 
   for (const definition of withAction) {
-    const result = await definition.execute({ action: 'nope' })
+    const result = await definition.execute({ action: 'nope', path: process.cwd() })
     assert.equal(result.ok, false, `${definition.name} 对未知 action 应报错`)
     assert.match(result.error, /未知 action/)
   }

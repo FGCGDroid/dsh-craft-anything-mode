@@ -21,6 +21,7 @@ import { createCheckpointManager } from './checkpoint.js'
 import { buildEngineTools } from './tools.js'
 import { STAGES, evaluatePipeline } from './stages.js'
 import { wrapTool } from './boundary.js'
+import { resolveRoot } from './root.js'
 
 // 库出口：其它包可直接取六个引擎工具定义
 export { buildEngineTools } from './tools.js'
@@ -296,8 +297,10 @@ export function exploreToolDefinition() {
         return [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }]
       },
     },
-    async execute(args) {
-      const root = resolve(typeof args?.path === 'string' && args.path.trim() !== '' ? args.path : '.')
+    async execute(args, context) {
+      const rootVerdict = resolveRoot(args, context)
+      if (!rootVerdict.ok) return rootVerdict
+      const root = rootVerdict.root
       const exclude = Array.isArray(args?.exclude) ? args.exclude.filter((item) => typeof item === 'string') : []
       try {
         const result = await explore(root, {
@@ -343,9 +346,11 @@ export function checkpointToolDefinition(deps = {}) {
         return [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }]
       },
     },
-    async execute(args) {
+    async execute(args, context) {
       const action = typeof args?.action === 'string' ? args.action : ''
-      const root = resolve(typeof args?.path === 'string' && args.path.trim() !== '' ? args.path : '.')
+      const rootVerdict = resolveRoot(args, context)
+      if (!rootVerdict.ok) return rootVerdict
+      const root = rootVerdict.root
 
       if (action === 'status') {
         const status = await manager.status(root)
@@ -442,8 +447,10 @@ export function pipelineToolDefinition() {
         return [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }]
       },
     },
-    async execute(args) {
-      const root = resolve(typeof args?.path === 'string' && args.path.trim() !== '' ? args.path : '.')
+    async execute(args, context) {
+      const rootVerdict = resolveRoot(args, context)
+      if (!rootVerdict.ok) return rootVerdict
+      const root = rootVerdict.root
 
       let info
       try {

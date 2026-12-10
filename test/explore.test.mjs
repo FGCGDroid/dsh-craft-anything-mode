@@ -22,6 +22,8 @@ import {
 import { READ_ONLY_GIT_COMMANDS, createCheckpointManager, defaultRun } from '../checkpoint.js'
 import { checkpointToolDefinition, exploreToolDefinition } from '../index.js'
 
+const HERE = process.cwd()
+
 const makeRepo = async () => {
   const root = await mkdtemp(join(tmpdir(), 'craft-explore-'))
   await mkdir(join(root, 'src'), { recursive: true })
@@ -254,24 +256,24 @@ test('craft_checkpoint 工具：status/record/compare/未知动作', async () =>
   }
   const definition = checkpointToolDefinition({ run: async (_root, args) => outputs[args.join(' ')] ?? '' })
 
-  const status = await definition.execute({ action: 'status' })
+  const status = await definition.execute({ action: 'status', path: HERE })
   assert.equal(status.ok, true)
   assert.equal(status.available, true)
 
-  const record = await definition.execute({ action: 'record', label: '阶段完成' })
+  const record = await definition.execute({ action: 'record', label: '阶段完成', path: HERE })
   assert.equal(record.ok, true)
   assert.equal(record.checkpoint.head, 'deadbeef')
   assert.equal(record.checkpoint.dirty, false)
 
-  const compare = await definition.execute({ action: 'compare', before: record.checkpoint })
+  const compare = await definition.execute({ action: 'compare', before: record.checkpoint, path: HERE })
   assert.equal(compare.ok, true)
   assert.equal(compare.unchanged, true)
 
-  const missingBefore = await definition.execute({ action: 'compare' })
+  const missingBefore = await definition.execute({ action: 'compare', path: HERE })
   assert.equal(missingBefore.ok, false)
   assert.match(missingBefore.error, /before/)
 
-  const unknown = await definition.execute({ action: 'nope' })
+  const unknown = await definition.execute({ action: 'nope', path: HERE })
   assert.equal(unknown.ok, false)
   assert.match(unknown.error, /未知 action/)
 })
@@ -280,7 +282,7 @@ test('craft_checkpoint：git 不可用时给可操作报错（不崩）', async 
   const definition = checkpointToolDefinition({
     run: async () => { throw new Error('当前沙箱禁止子进程管道（EPERM）：无法调用 git。') },
   })
-  const result = await definition.execute({ action: 'record' })
+  const result = await definition.execute({ action: 'record', path: HERE })
   assert.equal(result.ok, false)
   assert.match(result.error, /EPERM/)
 })
