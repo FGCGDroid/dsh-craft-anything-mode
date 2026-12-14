@@ -1,3 +1,22 @@
+## 0.12.5 — 2026-12-14
+
+### 修复
+
+- **DSH 0.3.0-rc.2 兼容**：`engines.dsh` 从 `>=0.2.2-rc.5 <0.3.0-0` 放宽为 `>=0.2.2-rc.5 <0.4.0-0`。
+  DSH 升级后 profile 以 `incompatible-version` 拒绝本包（bundle 被跳过，12 个工具全部不可用）。
+  按升级指南逐条核对 v0.2.2-rc.5 → v0.3.0-rc.2 的变更后确认属于「声明过期」而非「接口变更」：
+  - `ctx.tools.register(tool: ToolDefinition)` 仍在（`@deepseek-ai/dsh-tools` 0.3.0-rc.2 源码确认）；
+  - `workingDirectory.get(session)` / `ensure(agent)` / `defaultDirectory` 仍在；
+  - `agents.currentInitiator()` 仍在（`@deepseek-ai/dsh-agent` 源码确认）；
+  - 其余指南条目（client UI、Computer Use、Session 数据等）不触及本包使用的 API。
+
+### 变更
+
+- 版本 0.12.4 → 0.12.5；README 徽章与安装要求同步为 `< 0.4.0`。
+
+### 测试
+
+- 207 项测试通过，契约校验通过。
 ## 0.12.4 — 2026-12-10
 
 补三处「能用，但没人能证明它在」的缺口。

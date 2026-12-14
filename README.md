@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/FGCGDroid/dsh-craft-anything-mode/actions/workflows/validate.yml"><img src="https://github.com/FGCGDroid/dsh-craft-anything-mode/actions/workflows/validate.yml/badge.svg?branch=main" alt="validate"></a>
   <a href="https://github.com/FGCGDroid/dsh-craft-anything-mode/releases"><img src="https://img.shields.io/github/v/release/FGCGDroid/dsh-craft-anything-mode?style=flat-square&label=release&color=2563eb" alt="release"></a>
-  <img src="https://img.shields.io/badge/dsh-%E2%89%A50.2.2--rc.5_%3C0.3.0--0-2563eb?style=flat-square" alt="dsh">
+  <img src="https://img.shields.io/badge/dsh-%E2%89%A50.2.2--rc.5_%3C0.4.0--0-2563eb?style=flat-square" alt="dsh">
   <img src="https://img.shields.io/badge/node-%E2%89%A520.16-3c873a?style=flat-square" alt="node">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/FGCGDroid/dsh-craft-anything-mode?style=flat-square&color=0f172a" alt="license"></a>
 </p>
@@ -130,7 +130,7 @@ round 3   █████████████░   0.99    high 0 · medium 
 
 ## 安装
 
-要求 **DSH ≥ 0.2.2-rc.5 < 0.3.0**、**Node ≥ 20.16**（`process.getBuiltinModule` 的底线，低于它会挂载失败）。
+要求 **DSH ≥ 0.2.2-rc.5 < 0.4.0**（已在 DSH 0.3.0-rc.2 上验证）、**Node ≥ 20.16**（`process.getBuiltinModule` 的底线，低于它会挂载失败）。
 
 <details open>
 <summary><b>方式一 · 从 Release 装（推荐，版本固定）</b></summary>

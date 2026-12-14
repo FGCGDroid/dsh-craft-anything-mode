@@ -1,6 +1,6 @@
 {
   "name": "dsh-craft-anything-mode",
-  "version": "0.12.4",
+  "version": "0.12.5",
   "description": "DSH 复刻模式（Craft Anything）：把 storytold/craft-anything 的 Study → Build → Check → Ready 净室复刻闭环做成一档可选预设，带证据记录、量化检查项、硬门禁与项目状态目录",
   "license": "MIT",
   "author": "FGCGDroid",
@@ -89,7 +89,7 @@
     }
   },
   "engines": {
-    "dsh": ">=0.2.2-rc.5 <0.3.0-0",
+    "dsh": ">=0.2.2-rc.5 <0.4.0-0",
     "node": ">=20.16"
   },
   "devDependencies": {
