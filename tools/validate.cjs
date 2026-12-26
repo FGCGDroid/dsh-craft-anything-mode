@@ -215,8 +215,6 @@ const KNOWN = new Set([
   '@deepseek-ai/dsh-compaction-tool-result-pruner',
   '@deepseek-ai/dsh-tool-subagent-control',
   '@deepseek-ai/dsh-tool-subagent',
-  '@deepseek-ai/dsh-workflow-ptc',
-  '@deepseek-ai/dsh-tool-workflow',
 ]);
 
 const ids = new Map();
@@ -241,6 +239,8 @@ function walk(list, depth) {
       }
     } else if (p.name === 'cordis:include') {
       console.log(`  --   ${pad}${p.id} → cordis:include`);
+    } else if (RETIRED_ROWS.has(p.name)) {
+      bad(`${pad}${p.id} → ${p.name} was removed from DSH (0.3.0-rc.3); remove this row`);
     } else if (!KNOWN.has(p.name)) {
       bad(`${pad}${p.id} → unknown package ${p.name}`);
     } else {
@@ -260,7 +260,16 @@ function walk(list, depth) {
   }
 }
 
-const SERVICE_ROWS = new Set(['@deepseek-ai/dsh-compaction-basic', '@deepseek-ai/dsh-workflow-ptc']);
+const SERVICE_ROWS = new Set(['@deepseek-ai/dsh-compaction-basic']);
+
+// DSH 0.3.0-rc.3 removed the workflow/ralph engine: these packages no longer
+// ship, so a preset that still mounts them fails to resolve the row.
+const RETIRED_ROWS = new Set([
+  '@deepseek-ai/dsh-workflow-ptc',
+  '@deepseek-ai/dsh-tool-workflow',
+  '@deepseek-ai/dsh-client-ui-workflow-run',
+  '@deepseek-ai/dsh-tool-ralph',
+]);
 walk(plugins, 0);
 console.log(`  --   ${flat} rows total, ${ids.size} distinct ids`);
 

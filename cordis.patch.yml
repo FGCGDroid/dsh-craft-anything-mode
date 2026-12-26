@@ -263,12 +263,10 @@
           # ── delegation ──────────────────────────────────────────────────────────────
 
           # 一个网站几十个页面，逐页 Study 天然可并行；Check 也按屏宽/页面并行。
-          # 工作流引擎在 preset 层提供，所以整组带 workflowEngine realm 隔离。
+          # DSH 0.3.0-rc.3 起移除了 workflow/ralph 引擎，这里只保留 subagent 委派。
           - id: delegation
             name: cordis:group
             group: true
-            isolate:
-              workflowEngine: true
             config:
               - id: tool-subagent-control
                 name: '@deepseek-ai/dsh-tool-subagent-control'
@@ -286,12 +284,6 @@
                 config:
                   provider: fork
                   toolName: subagent_fork
-              - id: workflow-ptc
-                name: '@deepseek-ai/dsh-workflow-ptc'
-                config:
-                  provider: spawn
-              - id: tool-workflow
-                name: '@deepseek-ai/dsh-tool-workflow'
 
     # 门禁插件：读 craft 工程目录，用 G1–G5 判定能否继续（纯只读，不写任何文件）。
     # 依赖可选服务 dshSieCore：换成没有 core 的 profile 时，工具会给出可操作的报错而不是拖挂预设。

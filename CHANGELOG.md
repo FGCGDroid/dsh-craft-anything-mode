@@ -1,3 +1,32 @@
+## 0.12.6 — 2026-12-26
+
+### 修复
+
+- **DSH 0.4.0-alpha.2 兼容**：
+  - `engines.dsh` 从 `>=0.2.2-rc.5 <0.4.0-0` 放宽为 `>=0.2.2-rc.5 <0.5.0-0`。
+  - **移除已退役的 workflow 行**：`workflow-ptc`（`@deepseek-ai/dsh-workflow-ptc`）与 `tool-workflow`
+    （`@deepseek-ai/dsh-tool-workflow`）在 DSH 0.3.0-rc.3 被整体移除（升级指南 `workflow-ralph-removal`），
+    0.4.0-alpha.2 里两个包已不存在，继续挂载会让预设解析失败。
+  - 同时去掉 `delegation` 组的 `workflowEngine` 隔离配置——它只服务于被移除的工作流行。
+  - `tools/validate.cjs`：从已知模块表移除这两个包，并新增 `RETIRED_ROWS` 校验（再出现即报错）。
+
+### 核对（按升级指南 v0.3.0-rc.2 → v0.4.0-alpha.2）
+
+- `workflow-ralph-removal`（0.3.0-rc.3）：命中，已按迁移步骤删除两行与隔离。
+- `tool-registry-selector`（0.3.0-rc.4）：本包及预设未引用 `@deepseek-ai/dsh-agent-tool-presentation`，无需修改。
+- `subagent-results`（0.3.0-rc.4）：本包未使用 `outputSchema` / `structured_output`，无需修改。
+- `compaction-pressure-trigger`（0.4.0-alpha.1）：本包未配置 `compaction-basic`，采用新默认值即可。
+- 其余条目（workspace 环境、client UI、Computer Use、JobRegistry 等）不触及本包 API。
+- 源码核对：`ctx.tools.register(tool: ToolDefinition)`、`workingDirectory.get/ensure/defaultDirectory`、
+  `agents.currentInitiator()` 在 0.4.0-alpha.2 中均仍存在。
+
+### 变更
+
+- 版本 0.12.5 → 0.12.6；README 徽章与安装要求同步为 `< 0.5.0`。
+
+### 测试
+
+- 207 项测试通过，契约校验通过。
 ## 0.12.5 — 2026-12-14
 
 ### 修复
